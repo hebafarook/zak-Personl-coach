@@ -76,7 +76,6 @@ export default function Workout() {
       const body = { exerciseId: p.exerciseId, setNumber: nextSet, reps: p.timed ? 0 : entry.reps ?? p.reps, seconds: p.timed ? entry.reps ?? p.reps : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, rir: entry.rir, pain: entry.pain };
       const s = await api(`/workouts/${id}/sets`, { method: 'PUT', body });
       setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !(y.exercise_id === s.exercise_id && y.set_number === s.set_number)), s] }));
-      if (entry.pain) await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: doneAfter >= p.sets ? 'full' : 'partial', technique, painReported: true } });
       setEntry({ rpe: entry.rpe, pain: false, loadKg: entry.loadKg });
       if (doneAfter < p.sets) setRest(restOverride ?? p.restSec); else await finishExercise('full');
     } catch (err) { setError(err); } finally { setBusy(false); }
