@@ -304,7 +304,7 @@ export const ITEMS: AssessmentItem[] = [
   { id: 'I_step_test', category: 'I', subcategory: 'Step test', kind: 'test', prompt: '3-minute step test.', exertion: 'moderate', protocol: 'YMCA 3-minute step test, 30 cm step, 96 bpm metronome', why: 'Heart-rate recovery after stepping reflects aerobic fitness.', equipment: ['box'], instructions: ['Step up-up-down-down on a 30 cm step at 24 steps per minute for 3 minutes.', 'Sit immediately and count your pulse for 60 seconds.'], safety: ['Stop if dizzy.'], camera: 'Not needed.', allowMedia: false,
     appliesTo: (c) => isAdult(c) && c.safety.allowExertionTests, fields: [num('recovery_hr', '1-minute recovery heart rate', 'bpm', { min: 50, max: 200 })] },
   { id: 'I_talk_test', category: 'I', subcategory: 'Intensity', kind: 'test', prompt: 'Talk test.', exertion: 'low', protocol: 'Talk test', why: 'A simple way to set your comfortable cardio intensity.', equipment: ['bodyweight'], instructions: ['Walk or cycle briskly for 5 minutes.', 'Try to say a full sentence.'], safety: [], camera: 'Not needed.', allowMedia: false,
-    fields: [choice('value', 'Result', [['easy', 'Could sing'], ['comfortable', 'Could talk but not sing'], ['hard', 'Only a few words']])] },
+    fields: [choice('value', 'Result', [['easy', 'Could sing'], ['comfortable', 'Could talk but not sing'], ['hard', 'Only a few words']])], appliesTo: (c) => c.safety.allowExertionTests },
 
   // ---------------- J. Youth / sports performance ----------------
   { id: 'J_sport_profile', category: 'J', subcategory: 'Sport profile', kind: 'question', prompt: 'Tell me about your sport.', exertion: 'none', appliesTo: sportsy,
@@ -369,7 +369,7 @@ export function buildContext(profile: Profile, program: ProgramType, results: Re
 export function applicableItems(ctx: Context, results: Record<string, AssessmentResult> = {}): AssessmentItem[] {
   const cats = PROGRAM_CATEGORIES[ctx.program];
   const protocol = results.I_protocol_choice?.values.value as string | undefined;
-  const youthUnsupervised = ctx.age < 18 && results.J_supervision?.status === 'answered' && !results.J_supervision.values.value;
+  const youthUnsupervised = ctx.age < 18 && !(results.J_supervision?.status === 'answered' && results.J_supervision.values.value === true);
   return ITEMS.filter((i) => {
     if (!cats.includes(i.category)) return false;
     if (i.appliesTo && !i.appliesTo(ctx)) return false;
