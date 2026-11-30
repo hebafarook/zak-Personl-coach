@@ -81,8 +81,10 @@ export default function Workout() {
     const d = drafts[dkey(n)]?.[f];
     if (d !== undefined) return d;
     const st = logged.find((x: any) => x.set_number === n);
-    if (f === 'reps') return String(st ? st.seconds ?? st.reps : p.reps);
-    const kg = st ? st.load_kg : lastKg ?? p.loadKg;
+    // A coach adjustment (held in entry) applies to the next set only.
+    const adj = !st && n === nextSet;
+    if (f === 'reps') return String(st ? st.seconds ?? st.reps : adj && entry.reps != null ? entry.reps : p.reps);
+    const kg = st ? st.load_kg : adj && entry.loadKg != null ? entry.loadKg : lastKg ?? p.loadKg;
     return kg == null ? '' : String(Number(kg));
   };
   const setCell = (n: number, f: 'reps' | 'kg', v: string) => setDrafts((d) => ({ ...d, [dkey(n)]: { ...d[dkey(n)], [f]: v.replace(',', '.') } }));
@@ -146,6 +148,7 @@ export default function Workout() {
       else if (a.type === 'adjust') {
         setEntry((x: any) => ({ ...x, ...(a.loadKg !== undefined ? { loadKg: a.loadKg } : {}), ...(a.reps !== undefined ? { reps: a.reps } : {}) }));
         if (a.restSec) setRestOverride(a.restSec);
+        if (nextSet) setDrafts((d) => { const x = { ...d }; delete x[dkey(nextSet)]; return x; });
       } else if (a.type === 'skip') await finishExercise(logged.length ? 'partial' : 'skipped');
       else if (a.type === 'next') await finishExercise(logged.length >= p.sets ? 'full' : 'partial');
       else if (a.type === 'stop') setConfirming(true);
