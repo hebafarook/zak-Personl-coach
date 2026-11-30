@@ -49,7 +49,11 @@ export default function Workout() {
   const p = items[idx];
   const e = p ? lib[p.exerciseId] : null;
   const logged = w.sets.filter((s: any) => s.exercise_id === p?.exerciseId);
-  const nextSet = logged.length + 1;
+  // Photo reviews can leave gaps (e.g. only set 2 saved), so pick the first unused set number rather than count + 1.
+  const usedSets = new Set(logged.map((s: any) => s.set_number));
+  let nextSet = 1;
+  while (usedSets.has(nextSet)) nextSet++;
+  const doneAfter = logged.length + 1;
   const prev = p ? w.previous[p.exerciseId] : null;
 
   async function logSet() {
@@ -58,9 +62,9 @@ export default function Workout() {
       const body = { exerciseId: p.exerciseId, setNumber: nextSet, reps: p.timed ? 0 : entry.reps ?? p.reps, seconds: p.timed ? entry.reps ?? p.reps : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, rir: entry.rir, pain: entry.pain };
       const s = await api(`/workouts/${id}/sets`, { method: 'PUT', body });
       setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !(y.exercise_id === s.exercise_id && y.set_number === s.set_number)), s] }));
-      if (entry.pain) await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: nextSet >= p.sets ? 'full' : 'partial', technique, painReported: true } });
+      if (entry.pain) await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: doneAfter >= p.sets ? 'full' : 'partial', technique, painReported: true } });
       setEntry({ rpe: entry.rpe, pain: false, loadKg: entry.loadKg });
-      if (nextSet < p.sets) setRest(p.restSec); else await finishExercise('full');
+      if (doneAfter < p.sets) setRest(p.restSec); else await finishExercise('full');
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
   async function finishExercise(status: 'full' | 'partial' | 'skipped') {
@@ -213,14 +217,14 @@ export default function Workout() {
         <Card style={{ alignItems: 'center' }}><T variant="label">{t('rest')}</T><T variant="h1" style={{ fontSize: 48 }}>{rest}s</T><Button variant="secondary" title={t('skipRest')} onPress={() => setRest(0)} /></Card>
       ) : (
         <Card>
-          <T variant="h3">{t('set')} {Math.min(nextSet, p.sets)}/{p.sets}</T>
+          <T variant="h3">{t('set')} {Math.min(doneAfter, p.sets)}/{p.sets}</T>
           <NumberInput testID="set-reps" label={p.timed ? t('seconds') : t('reps')} value={entry.reps ?? p.reps} onChange={(v) => setEntry({ ...entry, reps: v })} />
           {!p.timed ? <NumberInput testID="set-load" label={t('load')} value={entry.loadKg ?? p.loadKg ?? undefined} onChange={(v) => setEntry({ ...entry, loadKg: v })} /> : null}
           <Scale label={t('rpe')} value={entry.rpe} onChange={(v) => setEntry({ ...entry, rpe: v })} />
           <Chips multi options={[{ value: 'pain', label: t('painDuring') }]} value={entry.pain ? ['pain'] : []} onChange={(v: string[]) => setEntry({ ...entry, pain: v.includes('pain') })} />
           <Chips label={t('technique')} options={[{ value: 'good', label: t('good') }, { value: 'fair', label: t('fair') }, { value: 'poor', label: t('poor') }]} value={technique} onChange={setTechnique} />
           <ErrorBox error={error} />
-          <Button testID="log-set" title={nextSet > p.sets ? t('next') : t('logSet')} onPress={nextSet > p.sets ? () => finishExercise('full') : logSet} loading={busy} />
+          <Button testID="log-set" title={doneAfter > p.sets ? t('next') : t('logSet')} onPress={doneAfter > p.sets ? () => finishExercise('full') : logSet} loading={busy} />
         </Card>
       )}
       <Row>
