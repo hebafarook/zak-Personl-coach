@@ -422,21 +422,27 @@ function buildSchedule(input: ProgramInput, layout: DayKind[]): ScheduleDay[] {
   return days;
 }
 
+const RECOVERY_SECTIONS: SectionKey[] = ['warmup', 'foam_roll', 'mobility', 'flexibility', 'activation', 'balance', 'cooldown'];
+
 /** Apply today's readiness and any reported pain to a template — never modifies the stored program. */
 export function adaptTemplateForToday(
-  template: WorkoutTemplate, opts: { multiplier: number; avoidAreas: PainArea[]; equipment: Equipment[]; phase: OptPhase },
+  template: WorkoutTemplate, opts: { multiplier: number; avoidAreas: PainArea[]; equipment: Equipment[]; phase: OptPhase; recoveryOnly?: boolean },
 ): { template: WorkoutTemplate; changes: string[] } {
   const changes: string[] = [];
   const avoid = new Set(opts.avoidAreas);
-  const sections = template.sections.map((s) => ({
+  const used = new Set(template.sections.flatMap((s) => s.items.map((i) => i.exerciseId)));
+  const kept = opts.recoveryOnly ? template.sections.filter((s) => RECOVERY_SECTIONS.includes(s.key)) : template.sections;
+  if (opts.recoveryOnly && kept.length < template.sections.length) changes.push('Recovery day: resistance, power and conditioning removed — mobility and light movement only.');
+  const sections = kept.map((s) => ({
     ...s,
     items: s.items.flatMap((it) => {
       const e = getExercise(it.exerciseId);
       let out: Prescription = { ...it };
       if (e.stresses.some((x) => avoid.has(x))) {
-        const sub = EXERCISES.find((x) => x.id !== e.id && x.category === e.category && (x.pattern === e.pattern || x.primary.some((m) => e.primary.includes(m))) &&
+        const sub = EXERCISES.find((x) => !used.has(x.id) && x.category === e.category && (x.pattern === e.pattern || x.primary.some((m) => e.primary.includes(m))) &&
           hasEquipment(x, opts.equipment) && !x.stresses.some((st) => avoid.has(st)));
         if (!sub) { changes.push(`Removed ${e.name} today because it loads a painful area.`); return []; }
+        used.add(sub.id);
         changes.push(`Swapped ${e.name} → ${sub.name} to avoid your ${e.stresses.filter((x) => avoid.has(x)).join('/')}.`);
         out = { ...out, exerciseId: sub.id, loadKg: null, loadGuidance: 'Substitute — choose a comfortable, pain-free load.' };
       }

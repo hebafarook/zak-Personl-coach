@@ -140,7 +140,7 @@ async function todayPayload(userId: string, date: string) {
   let changes: string[] = [];
   if (workout) { template = workout.plan; changes = workout.changes; }
   else if (template && checkin) {
-    const adapted = adaptTemplateForToday(template, { multiplier: checkin.result.intensityMultiplier, avoidAreas: checkin.result.avoidAreas, equipment: effectiveEquipment(profile), phase: program.phase });
+    const adapted = adaptTemplateForToday(template, { multiplier: checkin.result.intensityMultiplier, avoidAreas: checkin.result.avoidAreas, equipment: effectiveEquipment(profile), phase: program.phase, recoveryOnly: ['mobility', 'active_recovery'].includes(checkin.result.decision) });
     template = adapted.template; changes = adapted.changes;
   }
   const blocked = checkin && ['rest', 'professional_evaluation'].includes(checkin.result.decision);
