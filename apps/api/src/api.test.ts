@@ -178,6 +178,13 @@ describe('ZAK API end-to-end', () => {
     const flag = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: 'I feel dizzy' });
     expect(flag.body.safety).toBe(true);
     expect((await request(app).post('/workouts/00000000-0000-0000-0000-000000000000/coach').set(auth()).send({ text: 'hi' })).status).toBe(404);
+    const plan = structuredClone(w.plan);
+    const tpl = plan.sections.find((s: any) => s.items.length).items[0];
+    plan.sections[0].items = [{ ...tpl, exerciseId: 'act_glute_bridge' }, { ...tpl, exerciseId: 'act_single_leg_bridge' }, ...plan.sections[0].items];
+    await q('UPDATE workouts SET plan=$1 WHERE id=$2', [plan, w.id]);
+    const easy = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: 'this is too easy', exerciseId: 'act_glute_bridge' });
+    expect(easy.status).toBe(200);
+    expect((easy.body.actions ?? []).some((a: any) => a.exerciseId === 'act_single_leg_bridge')).toBe(false);
     const contexts = await q<{ context: string }>("SELECT DISTINCT context FROM coach_messages WHERE text='this is hard'");
     expect(contexts.map((r) => r.context)).toEqual([`workout:${w.id}`]);
     const chat = (await request(app).get('/coach/messages').set(auth())).body;

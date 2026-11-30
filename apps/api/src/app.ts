@@ -514,8 +514,9 @@ export function createApp() {
     const at = b.exerciseId ? items.findIndex((i) => i.exerciseId === b.exerciseId) : items.findIndex((i) => !done.has(i.exerciseId));
     const cur = at >= 0 ? items[at] : undefined;
     const nextItem = at >= 0 ? items.slice(at + 1).find((i) => !done.has(i.exerciseId)) : undefined;
-    const named = (id?: string) => (id && EXERCISES.some((e) => e.id === id) ? { id, name: getExercise(id).name } : undefined);
     const used = items.map((i) => i.exerciseId);
+    // Swap targets must not already be in the workout, or two slots would share one exercise's logs.
+    const named = (id?: string) => (id && EXERCISES.some((e) => e.id === id) && !used.includes(id) ? { id, name: getExercise(id).name } : undefined);
     const channel = `workout:${w.id}`;
     const history = (await q('SELECT role, text FROM coach_messages WHERE user_id=$1 AND context=$2 ORDER BY id DESC LIMIT 6', [uid(req), channel])).reverse();
     const ctx: GymContext = {
