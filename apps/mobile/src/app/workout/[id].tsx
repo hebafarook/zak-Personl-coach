@@ -81,9 +81,13 @@ export default function Workout() {
       if (doneAfter < p.sets) setRest(restOverride ?? p.restSec); else await finishExercise('full');
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
-  async function finishExercise(status: 'full' | 'partial' | 'skipped') {
-    await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique, painReported: logged.some((s: any) => s.pain) || entry.pain } });
-    setW((x: any) => ({ ...x, exercises: [...(x.exercises ?? []).filter((l: any) => l.exercise_id !== p.exerciseId), { exercise_id: p.exerciseId, status }] }));
+  // keepSaved: leaving an already-finished exercise (technique picker hidden) must not overwrite its saved rating or pain report.
+  async function finishExercise(status: 'full' | 'partial' | 'skipped', keepSaved = false) {
+    const saved = keepSaved ? w.exercises?.find((l: any) => l.exercise_id === p.exerciseId && l.status !== 'replaced') : undefined;
+    const tech = saved?.technique ?? technique;
+    const pain = logged.some((s: any) => s.pain) || entry.pain || !!saved?.pain_reported;
+    await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique: tech, painReported: pain } });
+    setW((x: any) => ({ ...x, exercises: [...(x.exercises ?? []).filter((l: any) => l.exercise_id !== p.exerciseId), { exercise_id: p.exerciseId, status, technique: tech, pain_reported: pain }] }));
     setTechnique('good'); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false);
     const open = (k: number) => k !== idx && !statusOf(items[k].exerciseId);
     const after = items.findIndex((_: any, k: number) => k > idx && open(k));
@@ -333,7 +337,7 @@ export default function Workout() {
           </Row>
         </Card>
       ) : allSetsDone ? (
-        <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full')} />
+        <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full', true)} />
       ) : (
         <Card style={{ gap: 14 }}>
           <Row style={{ alignItems: 'flex-start' }}>
