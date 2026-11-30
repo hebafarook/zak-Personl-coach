@@ -386,12 +386,15 @@ export function createApp() {
   }));
 
   // Upsert a set. After confirmation, edits are corrections and are audited.
+  const MAX_PHOTOS_PER_WORKOUT = 5;
   const PhotoSchema = z.object({ imageBase64: z.string().min(16).max(11_000_000), mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']) });
   app.post('/workouts/:id/photo', express.json({ limit: '12mb' }), wrap(async (req, res) => {
     const w = await ownWorkout(req);
     const b = PhotoSchema.parse(req.body);
     const image = Buffer.from(b.imageBase64.replace(/^data:[^,]+,/, ''), 'base64');
     if (!image.length || image.length > 8 * 1024 * 1024) throw new HttpError(413, 'photo_too_large');
+    const count = await one<{ n: number }>('SELECT count(*)::int AS n FROM workout_photos WHERE workout_id=$1', [w.id]);
+    if (count!.n >= MAX_PHOTOS_PER_WORKOUT) throw new HttpError(429, 'photo_limit');
     const plan: PlannedItem[] = w.plan.sections.flatMap((s: any) => s.items.map((i: any) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, timed: i.timed, loadKg: i.loadKg })));
     const reading = await photoReader.read(image, b.mimeType, plan);
     const row = await one<{ id: string; created_at: string }>('INSERT INTO workout_photos(user_id, workout_id, mime_type, image, provider, extracted) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at',

@@ -134,6 +134,8 @@ describe('ZAK API end-to-end', () => {
     const list = await request(app).get(`/workouts/${w.body.id}/photos`).set(auth());
     expect(list.body).toHaveLength(1);
     expect(list.body[0].image).toBeUndefined();
+    for (let i = 0; i < 4; i++) expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(201);
+    expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(429);
   });
 
   it('persists replacements and blocks resuming a workout after a severe-pain check-in', async () => {
