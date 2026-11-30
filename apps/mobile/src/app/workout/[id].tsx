@@ -112,7 +112,7 @@ export default function Workout() {
       </View>
       <Card>
         <Row style={{ flexWrap: 'wrap' }}>
-          <Pill text={`${p.sets} × ${p.reps}${p.timed ? 's' : ''}`} />
+          <Pill text={`${p.sets} × ${p.timed && p.reps >= 120 ? `${Math.round(p.reps / 60)} min` : `${p.reps}${p.timed ? 's' : ''}`}`} />
           {p.loadKg ? <Pill text={`${p.loadKg} kg`} /> : null}
           <Pill text={`${t('tempo')} ${p.tempo}`} color={c.muted} />
           <Pill text={`${t('rest')} ${p.restSec}s`} color={c.muted} />

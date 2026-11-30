@@ -287,7 +287,7 @@ export function generateProgram(input: ProgramInput): Program {
 
     // Warm-up
     const warm = pick(sel, (e) => e.category === 'cardio', false);
-    add('warmup', [warm && { exerciseId: warm.id, sets: 1, reps: 5, repRange: [5, 10], timed: true, tempo: 'easy', restSec: 0, intensity: 'Easy (RPE 3–4)', loadKg: null, loadGuidance: '5 minutes, easy pace.', notes: 'Minutes' }]);
+    add('warmup', [warm && { exerciseId: warm.id, sets: 1, reps: 300, repRange: [300, 600], timed: true, tempo: 'easy', restSec: 0, intensity: 'Easy (RPE 3–4)', loadKg: null, loadGuidance: '5 minutes, easy pace.' }]);
 
     // Corrective / inhibit + lengthen
     const inhibitIds = [...new Set(correctiveKeys.flatMap((k) => CORRECTIVE_MAP[k].inhibit))].slice(0, 3);
@@ -357,8 +357,8 @@ export function generateProgram(input: ProgramInput): Program {
       const c = pick(sel, (e) => e.category === 'cardio', false);
       const mins = kind === 'conditioning' ? 25 : kind === 'mobility' ? 15 : 15;
       add('cardio', [c && {
-        exerciseId: c.id, sets: 1, reps: mins, repRange: [mins - 5, mins + 5], timed: true, tempo: phase === 1 ? 'steady' : 'intervals', restSec: 0,
-        intensity: phase === 1 ? 'Zone 1–2 (talk test: can talk, not sing)' : 'Intervals: 1 min hard (RPE 7–8) / 2 min easy', loadKg: null, loadGuidance: `${mins} minutes.`, notes: 'Minutes',
+        exerciseId: c.id, sets: 1, reps: mins * 60, repRange: [(mins - 5) * 60, (mins + 5) * 60], timed: true, tempo: phase === 1 ? 'steady' : 'intervals', restSec: 0,
+        intensity: phase === 1 ? 'Zone 1–2 (talk test: can talk, not sing)' : 'Intervals: 1 min hard (RPE 7–8) / 2 min easy', loadKg: null, loadGuidance: `${mins} minutes.`,
       }]);
     }
 
@@ -380,7 +380,6 @@ export function generateProgram(input: ProgramInput): Program {
 export function estimateMinutes(sections: WorkoutSection[]): number {
   let sec = 0;
   for (const s of sections) for (const i of s.items) {
-    if (i.notes === 'Minutes') { sec += i.reps * 60; continue; }
     const work = i.timed ? i.reps : i.reps * 4;
     sec += i.sets * (work + i.restSec) + 20;
   }
