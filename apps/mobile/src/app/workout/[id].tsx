@@ -148,7 +148,12 @@ export default function Workout() {
       else if (a.type === 'adjust') {
         setEntry((x: any) => ({ ...x, ...(a.loadKg !== undefined ? { loadKg: a.loadKg } : {}), ...(a.reps !== undefined ? { reps: a.reps } : {}) }));
         if (a.restSec) setRestOverride(a.restSec);
-        if (nextSet) setDrafts((d) => { const x = { ...d }; delete x[dkey(nextSet)]; return x; });
+        if (nextSet) setDrafts((d) => {
+          const k = dkey(nextSet), cur = { ...d[k] };
+          if (a.reps !== undefined) delete cur.reps;
+          if (a.loadKg !== undefined) delete cur.kg;
+          return { ...d, [k]: cur };
+        });
       } else if (a.type === 'skip') await finishExercise(logged.length ? 'partial' : 'skipped');
       else if (a.type === 'next') await finishExercise(logged.length >= p.sets ? 'full' : 'partial');
       else if (a.type === 'stop') setConfirming(true);
