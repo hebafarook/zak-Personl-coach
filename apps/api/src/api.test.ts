@@ -138,6 +138,8 @@ describe('ZAK API end-to-end', () => {
     await request(app).put(`/workouts/${w2.body.id}/sets`).set(auth()).send({ exerciseId: alt.id, setNumber: 1, reps: orig.reps, loadKg: 10 });
     const c = await request(app).post(`/workouts/${w2.body.id}/confirm`).set(auth()).send({ idempotencyKey: 'key-replace-pain' });
     expect(c.body.adjustments.find((a: any) => a.exerciseId === orig.exerciseId)?.type).toMatch(/change_exercise|reduce_load/);
+    expect(c.body.adjustments.some((a: any) => a.exerciseId === alt.id)).toBe(false);
+    expect(c.body.exercisesTotal).toBe(w2.body.plan.sections.flatMap((s: any) => s.items).length);
     await request(app).post('/checkins').set(auth()).send({ date: day.date, sleepHours: 7, energy: 6, soreness: 3, stress: 3, feelsReady: true, pain: { present: true, areas: ['knee'], severity: 8 } });
     expect((await request(app).post('/workouts').set(auth()).send({ date: day.date })).status).toBe(409);
     expect((await request(app).get(`/workouts/${w.body.id}`).set(auth())).status).toBe(409);

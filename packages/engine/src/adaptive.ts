@@ -44,7 +44,10 @@ export function evaluateExercise(log: ExerciseLog, ctx: { readinessScore?: numbe
   const pain = log.painReported || log.sets.some((s) => s.pain);
   const base = { templateKey: undefined, exerciseId: log.exerciseId, from: describe(p) };
 
-  if (log.status === 'skipped' || done.length === 0) {
+  if (log.replacedWith && !pain) {
+    return { next: p, adjustment: { ...base, type: 'maintain', to: describe(p), reason: `${e.name} was replaced this session, so the prescription stays the same.` } };
+  }
+  if (!(pain && log.replacedWith) && (log.status === 'skipped' || done.length === 0)) {
     return { next: p, adjustment: { ...base, type: 'maintain', to: describe(p), reason: `${e.name} was skipped, so the prescription stays the same.` } };
   }
   if (pain) {

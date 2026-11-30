@@ -525,17 +525,21 @@ export function createApp() {
   return app;
 }
 
-// A replaced item keeps the original prescription in `replaces`, so the original's sets and pain still reach adaptation.
+// One log per plan slot. A replaced slot keeps the original prescription in `replaces`: it is logged against the
+// original exercise (with the original's sets and pain) and the substitute's completion status.
 function exerciseLogsFor(items: any[], sets: any[], exLogs: Record<string, any>): ExerciseLog[] {
-  return items.flatMap((p: any) => {
-    const ss = sets.filter((s) => s.exercise_id === p.exerciseId);
+  const setsOf = (id: string) => sets.filter((s) => s.exercise_id === id)
+    .map((s) => ({ reps: s.reps, seconds: s.seconds ?? undefined, loadKg: s.load_kg === null ? null : Number(s.load_kg), rpe: s.rpe === null ? undefined : Number(s.rpe), rir: s.rir ?? undefined, pain: s.pain }));
+  return items.map((p: any) => {
+    const ss = setsOf(p.exerciseId);
     const el = exLogs[p.exerciseId];
-    const status = el?.status ?? (ss.length === 0 ? 'skipped' : ss.length >= p.sets ? 'full' : 'partial');
-    const log: ExerciseLog = {
-      exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false,
-      sets: ss.map((s) => ({ reps: s.reps, seconds: s.seconds ?? undefined, loadKg: s.load_kg === null ? null : Number(s.load_kg), rpe: s.rpe === null ? undefined : Number(s.rpe), rir: s.rir ?? undefined, pain: s.pain })),
-    };
-    return p.replaces ? [...exerciseLogsFor([p.replaces], sets, exLogs), log] : [log];
+    const status = el?.status && el.status !== 'replaced' ? el.status : ss.length === 0 ? 'skipped' : ss.length >= p.sets ? 'full' : 'partial';
+    if (!p.replaces) return { exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false, sets: ss };
+    let orig = p.replaces;
+    const chain = [orig];
+    while (orig.replaces) chain.push((orig = orig.replaces));
+    const prior = chain.flatMap((c: any) => setsOf(c.exerciseId));
+    return { exerciseId: orig.exerciseId, prescribed: orig, status, replacedWith: p.exerciseId, painReported: chain.some((c: any) => exLogs[c.exerciseId]?.pain_reported), sets: prior };
   });
 }
 
