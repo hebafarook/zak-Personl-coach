@@ -405,7 +405,7 @@ export function createApp() {
       [w.id, req.params.exerciseId, b.status, b.technique ?? null, b.painReported ?? false, b.replacedWith ?? null, b.notes ?? null]);
     if (b.status === 'replaced' && b.replacedWith && w.status !== 'confirmed') {
       const sub = getExercise(b.replacedWith);
-      const plan = { ...w.plan, sections: w.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === req.params.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: 'Replacement — choose a load that leaves 2–3 reps in reserve.' } : i)) })) };
+      const plan = { ...w.plan, sections: w.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === req.params.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: 'Replacement — choose a load that leaves 2–3 reps in reserve.', replaces: i } : i)) })) };
       await q('UPDATE workouts SET plan=$2 WHERE id=$1', [w.id, plan]);
     }
     res.json(r);
@@ -433,15 +433,7 @@ export function createApp() {
       const exLogs = Object.fromEntries((await c.query('SELECT * FROM exercise_logs WHERE workout_id=$1', [w.id])).rows.map((r) => [r.exercise_id, r]));
       const checkin = (await c.query('SELECT result FROM checkins WHERE user_id=$1 AND date=$2', [uid(req), w.date])).rows[0];
       const items = w.plan.sections.flatMap((s: any) => s.items);
-      const exercises: ExerciseLog[] = items.map((p: any) => {
-        const ss = sets.filter((s) => s.exercise_id === p.exerciseId);
-        const el = exLogs[p.exerciseId];
-        const status = el?.status ?? (ss.length === 0 ? 'skipped' : ss.length >= p.sets ? 'full' : 'partial');
-        return {
-          exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false,
-          sets: ss.map((s) => ({ reps: s.reps, seconds: s.seconds ?? undefined, loadKg: s.load_kg === null ? null : Number(s.load_kg), rpe: s.rpe === null ? undefined : Number(s.rpe), rir: s.rir ?? undefined, pain: s.pain })),
-        };
-      });
+      const exercises = exerciseLogsFor(items, sets, exLogs);
       const pvRow = (await c.query('SELECT * FROM program_versions WHERE user_id=$1 AND is_active FOR UPDATE', [uid(req)])).rows[0];
       const session: SessionLog = { templateKey: w.template_key, date: w.date, exercises, readinessScore: checkin?.result.score };
       const adapted = adaptAfterSession(pvRow.program, session);
@@ -533,6 +525,20 @@ export function createApp() {
   return app;
 }
 
+// A replaced item keeps the original prescription in `replaces`, so the original's sets and pain still reach adaptation.
+function exerciseLogsFor(items: any[], sets: any[], exLogs: Record<string, any>): ExerciseLog[] {
+  return items.flatMap((p: any) => {
+    const ss = sets.filter((s) => s.exercise_id === p.exerciseId);
+    const el = exLogs[p.exerciseId];
+    const status = el?.status ?? (ss.length === 0 ? 'skipped' : ss.length >= p.sets ? 'full' : 'partial');
+    const log: ExerciseLog = {
+      exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false,
+      sets: ss.map((s) => ({ reps: s.reps, seconds: s.seconds ?? undefined, loadKg: s.load_kg === null ? null : Number(s.load_kg), rpe: s.rpe === null ? undefined : Number(s.rpe), rir: s.rir ?? undefined, pain: s.pain })),
+    };
+    return p.replaces ? [...exerciseLogsFor([p.replaces], sets, exLogs), log] : [log];
+  });
+}
+
 async function sessionLogs(userId: string, since: string): Promise<SessionLog[]> {
   const ws = await q(`SELECT id, to_char(date,'YYYY-MM-DD') AS date, template_key, plan FROM workouts WHERE user_id=$1 AND status='confirmed' AND date >= $2 ORDER BY date`, [userId, since]);
   const out: SessionLog[] = [];
@@ -541,10 +547,7 @@ async function sessionLogs(userId: string, since: string): Promise<SessionLog[]>
     const ex = Object.fromEntries((await q('SELECT * FROM exercise_logs WHERE workout_id=$1', [w.id])).map((r) => [r.exercise_id, r]));
     out.push({
       templateKey: w.template_key, date: w.date,
-      exercises: w.plan.sections.flatMap((s: any) => s.items).map((p: any) => {
-        const ss = sets.filter((s) => s.exercise_id === p.exerciseId);
-        return { exerciseId: p.exerciseId, prescribed: p, status: ex[p.exerciseId]?.status ?? (ss.length ? 'full' : 'skipped'), technique: ex[p.exerciseId]?.technique ?? undefined, painReported: ex[p.exerciseId]?.pain_reported, sets: ss.map((s) => ({ reps: s.reps, loadKg: s.load_kg && Number(s.load_kg), pain: s.pain })) };
-      }),
+      exercises: exerciseLogsFor(w.plan.sections.flatMap((s: any) => s.items), sets, ex),
     });
   }
   return out;

@@ -128,6 +128,16 @@ describe('ZAK API end-to-end', () => {
     expect(ids).toContain(sub.body.id);
     expect(ids).not.toContain(res.exerciseId);
     expect((await request(app).put(`/workouts/${w.body.id}/exercises/${res.exerciseId}`).set(auth()).send({ status: 'replaced', replacedWith: 'nope' })).status).toBe(422);
+    const day2 = prog.schedule.filter((d: any) => d.type === 'workout').slice(3).find((d: any) => d.templateKey === day.templateKey);
+    await request(app).post('/checkins').set(auth()).send({ date: day2.date, sleepHours: 8, energy: 8, soreness: 2, stress: 3, feelsReady: true, pain: { present: false } });
+    const w2 = await request(app).post('/workouts').set(auth()).send({ date: day2.date });
+    const orig = w2.body.plan.sections.find((s: any) => s.key === 'resistance').items[0];
+    await request(app).put(`/workouts/${w2.body.id}/sets`).set(auth()).send({ exerciseId: orig.exerciseId, setNumber: 1, reps: orig.reps, loadKg: orig.loadKg ?? 20, pain: true });
+    const alt = (await request(app).get(`/workouts/${w2.body.id}/substitute/${orig.exerciseId}`).set(auth())).body;
+    await request(app).put(`/workouts/${w2.body.id}/exercises/${orig.exerciseId}`).set(auth()).send({ status: 'replaced', replacedWith: alt.id, painReported: true });
+    await request(app).put(`/workouts/${w2.body.id}/sets`).set(auth()).send({ exerciseId: alt.id, setNumber: 1, reps: orig.reps, loadKg: 10 });
+    const c = await request(app).post(`/workouts/${w2.body.id}/confirm`).set(auth()).send({ idempotencyKey: 'key-replace-pain' });
+    expect(c.body.adjustments.find((a: any) => a.exerciseId === orig.exerciseId)?.type).toMatch(/change_exercise|reduce_load/);
     await request(app).post('/checkins').set(auth()).send({ date: day.date, sleepHours: 7, energy: 6, soreness: 3, stress: 3, feelsReady: true, pain: { present: true, areas: ['knee'], severity: 8 } });
     expect((await request(app).post('/workouts').set(auth()).send({ date: day.date })).status).toBe(409);
     expect((await request(app).get(`/workouts/${w.body.id}`).set(auth())).status).toBe(409);
