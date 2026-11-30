@@ -265,7 +265,7 @@ export function generateProgram(input: ProgramInput): Program {
   if (!allowImpact) rationale.push('Jumping and sprint drills are excluded until landing control and pain-free status are confirmed.');
   if (youth && (goals.primary === 'fat_loss')) rationale.push('Youth programs focus on skills, strength, and health — not weight loss.');
 
-  const layout = lim.clearanceRequired ? (['mobility', 'conditioning'] as DayKind[]) : weeklyLayout(profile.trainingDays, programType, youth);
+  const layout = lim.clearanceRequired ? (['mobility', 'mobility'] as DayKind[]) : weeklyLayout(profile.trainingDays, programType, youth);
   const fatLossFocus = !youth && (goals.primary === 'fat_loss' || goals.primary === 'recomposition' || programType === 'fat_loss_preserve' || programType === 'transformation_40');
 
   const templates: WorkoutTemplate[] = [];
