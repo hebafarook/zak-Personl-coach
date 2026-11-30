@@ -152,6 +152,19 @@ describe('programming', () => {
     expect(warm.timed && warm.reps).toBe(300);
   });
 
+  it('counts substitute pain in phase review without adapting it or counting it as a slot', () => {
+    const { results, ctx } = answerAll(adult, 'general_fitness');
+    const p = generateProgram({ profile: adult, goals, programType: 'general_fitness', report: buildReport(ctx, results), startDate: '2026-12-01' });
+    const t = p.templates[0];
+    const item = t.sections.flatMap((s) => s.items).find((i) => !i.timed)!;
+    const base = { exerciseId: item.exerciseId, prescribed: item, sets: [{ reps: item.reps }], status: 'full' as const };
+    const s = { templateKey: t.key, date: p.startDate, exercises: [{ ...base, replacedWith: 'x' }, { ...base, exerciseId: 'x', substituteFor: item.exerciseId, painReported: true }] };
+    expect(reviewPhase(p, [s], goals, { isYouth: false }).reasons.join(' ')).toMatch(/Pain was reported in 1 /);
+    const a = adaptAfterSession(p, s);
+    expect(a.adjustments.filter((x) => x.exerciseId).map((x) => x.exerciseId)).toEqual([item.exerciseId]);
+    expect(a.adjustments.some((x) => x.type === 'add_recovery')).toBe(false);
+  });
+
   it('adapts today without duplicates and strips resistance on recovery days', () => {
     const { results, ctx } = answerAll(adult, 'general_fitness');
     const p = generateProgram({ profile: adult, goals, programType: 'general_fitness', report: buildReport(ctx, results), startDate: '2026-12-01' });

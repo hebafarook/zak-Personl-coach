@@ -12,6 +12,8 @@ export interface ExerciseLog {
   technique?: 'good' | 'fair' | 'poor';
   painReported?: boolean;
   replacedWith?: string;
+  /** Set on a substitute's log: counted for pain/technique, but not as a plan slot or adapted. */
+  substituteFor?: string;
 }
 
 export interface SessionLog {
@@ -126,7 +128,8 @@ export function adaptAfterSession(program: Program, session: SessionLog): AdaptR
   const next: Program = structuredClone(program);
   const tpl = next.templates.find((t) => t.key === session.templateKey);
   if (!tpl) return { program, adjustments: [], changed: false };
-  for (const log of session.exercises) {
+  const slots = session.exercises.filter((e) => !e.substituteFor);
+  for (const log of slots) {
     for (const section of tpl.sections) {
       const idx = section.items.findIndex((i) => i.exerciseId === log.prescribed.exerciseId);
       if (idx < 0) continue;
@@ -135,8 +138,8 @@ export function adaptAfterSession(program: Program, session: SessionLog): AdaptR
       adjustments.push({ ...adjustment, templateKey: tpl.key });
     }
   }
-  const total = session.exercises.length;
-  const completed = session.exercises.filter((e) => e.status === 'full').length;
+  const total = slots.length;
+  const completed = slots.filter((e) => e.status === 'full').length;
   if (total && completed / total < 0.5) {
     adjustments.push({ type: 'add_recovery', templateKey: tpl.key, reason: `Only ${completed} of ${total} exercises were fully completed. Next session will start with a readiness check before progressing.` });
   }
@@ -178,7 +181,8 @@ export function reviewPhase(program: Program, sessions: SessionLog[], goals: Goa
   const allEx = phaseSessions.flatMap((s) => s.exercises);
   const painCount = allEx.filter((e) => e.painReported || e.sets.some((s) => s.pain)).length;
   const poorTech = allEx.filter((e) => e.technique === 'poor').length;
-  const full = allEx.filter((e) => e.status === 'full').length / Math.max(1, allEx.length);
+  const slots = allEx.filter((e) => !e.substituteFor);
+  const full = slots.filter((e) => e.status === 'full').length / Math.max(1, slots.length);
   const minSessions = 8;
   const cap: OptPhase = opts.isYouth ? 3 : goals.primary === 'mobility' || goals.primary === 'posture' ? 2 : goals.primary === 'sports_performance' ? 5 : goals.primary === 'strength' ? 4 : 3;
 

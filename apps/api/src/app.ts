@@ -447,7 +447,7 @@ export function createApp() {
         await c.query('INSERT INTO program_adjustments(user_id, from_version, to_version, workout_id, adjustment) VALUES ($1,$2,$3,$4,$5)', [uid(req), pvRow.version, version, w.id, a]);
       }
       const volume = sets.reduce((sum, s) => sum + s.reps * Number(s.load_kg ?? 0), 0);
-      const confirmResult = { workoutId: w.id, programVersion: version, adjustments: adapted.adjustments, volumeKg: Math.round(volume), setsLogged: sets.length, exercisesFull: exercises.filter((e) => e.status === 'full').length, exercisesTotal: exercises.length };
+      const confirmResult = { workoutId: w.id, programVersion: version, adjustments: adapted.adjustments, volumeKg: Math.round(volume), setsLogged: sets.length, exercisesFull: exercises.filter((e) => !e.substituteFor && e.status === 'full').length, exercisesTotal: exercises.filter((e) => !e.substituteFor).length };
       await c.query("UPDATE workouts SET status='confirmed', confirmed_at=now(), confirm_key=$2, confirm_result=$3 WHERE id=$1", [w.id, idempotencyKey, confirmResult]);
       await c.query('INSERT INTO audit_log(user_id, entity, entity_id, action, after) VALUES ($1,$2,$3,$4,$5)', [uid(req), 'workout', w.id, 'confirm', confirmResult]);
       return confirmResult;
@@ -525,21 +525,24 @@ export function createApp() {
   return app;
 }
 
-// One log per plan slot. A replaced slot keeps the original prescription in `replaces`: it is logged against the
-// original exercise (with the original's sets and pain) and the substitute's completion status.
+// A replaced item keeps the original prescription in `replaces`. The slot is logged against the original exercise (its own
+// sets and pain, the substitute's completion status); each substitute gets its own log marked `substituteFor`.
 function exerciseLogsFor(items: any[], sets: any[], exLogs: Record<string, any>): ExerciseLog[] {
   const setsOf = (id: string) => sets.filter((s) => s.exercise_id === id)
     .map((s) => ({ reps: s.reps, seconds: s.seconds ?? undefined, loadKg: s.load_kg === null ? null : Number(s.load_kg), rpe: s.rpe === null ? undefined : Number(s.rpe), rir: s.rir ?? undefined, pain: s.pain }));
-  return items.map((p: any) => {
+  const logFor = (p: any): ExerciseLog => {
     const ss = setsOf(p.exerciseId);
     const el = exLogs[p.exerciseId];
     const status = el?.status && el.status !== 'replaced' ? el.status : ss.length === 0 ? 'skipped' : ss.length >= p.sets ? 'full' : 'partial';
-    if (!p.replaces) return { exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false, sets: ss };
-    let orig = p.replaces;
-    const chain = [orig];
-    while (orig.replaces) chain.push((orig = orig.replaces));
-    const prior = chain.flatMap((c: any) => setsOf(c.exerciseId));
-    return { exerciseId: orig.exerciseId, prescribed: orig, status, replacedWith: p.exerciseId, painReported: chain.some((c: any) => exLogs[c.exerciseId]?.pain_reported), sets: prior };
+    return { exerciseId: p.exerciseId, prescribed: p, status, technique: el?.technique ?? undefined, painReported: el?.pain_reported ?? false, sets: ss };
+  };
+  return items.flatMap((p: any) => {
+    if (!p.replaces) return [logFor(p)];
+    const chain = [p];
+    while (chain.at(-1).replaces) chain.push(chain.at(-1).replaces);
+    const root = chain.at(-1);
+    const slot: ExerciseLog = { ...logFor(root), status: logFor(p).status, replacedWith: p.exerciseId };
+    return [slot, ...chain.slice(0, -1).map((c: any) => ({ ...logFor(c), substituteFor: root.exerciseId }))];
   });
 }
 
