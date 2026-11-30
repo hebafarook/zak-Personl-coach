@@ -2,9 +2,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, View } from 'react-native';
+import { GymCoach, type CoachAction } from '../../components/GymCoach';
 import { Bullets, Button, Card, Chips, ErrorBox, Loading, NumberInput, Pill, Row, Scale, Screen, T } from '../../components/ui';
+import { VideoCard } from '../../components/VideoCard';
 import { api, newKey } from '../../lib/api';
 import { useSession } from '../../lib/session';
+import { openVideo } from '../../lib/video';
 
 export default function Workout() {
   const { id, photo } = useLocalSearchParams<{ id: string; photo?: string }>();
@@ -23,6 +26,8 @@ export default function Workout() {
   const [photoMode, setPhotoMode] = useState(photo === '1');
   const [reading, setReading] = useState<any>(null);
   const [review, setReview] = useState<any[] | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [restOverride, setRestOverride] = useState<number | null>(null);
 
   async function load() {
     try {
@@ -64,19 +69,33 @@ export default function Workout() {
       setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !(y.exercise_id === s.exercise_id && y.set_number === s.set_number)), s] }));
       if (entry.pain) await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: doneAfter >= p.sets ? 'full' : 'partial', technique, painReported: true } });
       setEntry({ rpe: entry.rpe, pain: false, loadKg: entry.loadKg });
-      if (doneAfter < p.sets) setRest(p.restSec); else await finishExercise('full');
+      if (doneAfter < p.sets) setRest(restOverride ?? p.restSec); else await finishExercise('full');
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
   async function finishExercise(status: 'full' | 'partial' | 'skipped') {
     await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique, painReported: logged.some((s: any) => s.pain) || entry.pain } });
-    setTechnique('good'); setRest(0); setEntry({ rpe: 7, pain: false });
+    setTechnique('good'); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false });
     if (idx < items.length - 1) setIdx(idx + 1); else setConfirming(true);
   }
+  async function swapTo(exerciseId: string) {
+    await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: 'replaced', replacedWith: exerciseId } });
+    setW(await api(`/workouts/${id}`));
+    setEntry({ rpe: 7, pain: false }); setRestOverride(null);
+  }
   async function replace() {
+    try { await swapTo((await api(`/workouts/${id}/substitute/${p.exerciseId}`)).id); } catch (err) { setError(err); }
+  }
+  async function onCoachAction(a: CoachAction) {
+    setError(null);
     try {
-      const sub = await api(`/workouts/${id}/substitute/${p.exerciseId}`);
-      await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: 'replaced', replacedWith: sub.id } });
-      setW((x: any) => ({ ...x, plan: { ...x.plan, sections: x.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === p.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: 'Replacement — choose a load that leaves 2–3 reps in reserve.' } : i)) })) } }));
+      if (a.type === 'swap') await swapTo(a.exerciseId);
+      else if (a.type === 'adjust') {
+        setEntry((x: any) => ({ ...x, ...(a.loadKg !== undefined ? { loadKg: a.loadKg } : {}), ...(a.reps !== undefined ? { reps: a.reps } : {}) }));
+        if (a.restSec) setRestOverride(a.restSec);
+      } else if (a.type === 'skip') await finishExercise(logged.length ? 'partial' : 'skipped');
+      else if (a.type === 'next') await finishExercise(logged.length >= p.sets ? 'full' : 'partial');
+      else if (a.type === 'stop') setConfirming(true);
+      else if (a.type === 'video' && e) await openVideo(e);
     } catch (err) { setError(err); }
   }
   async function confirm() {
@@ -195,18 +214,19 @@ export default function Workout() {
         <T variant="label">{p.section} · {idx + 1}/{items.length}</T>
         <Button variant="ghost" title="✕" onPress={() => router.back()} style={{ minHeight: 40 }} />
       </Row>
-      <Button testID="open-photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={() => setPhotoMode(true)} style={{ minHeight: 44 }} />
+      <Row>
+        <Button testID="open-photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={() => setPhotoMode(true)} style={{ minHeight: 44, flex: 1 }} />
+        <Button testID="open-coach" variant={coachOpen ? 'primary' : 'secondary'} title={`💬 ${t('askZak')}`} onPress={() => setCoachOpen((o) => !o)} style={{ minHeight: 44, flex: 1 }} />
+      </Row>
       <T variant="h1" accessibilityRole="header">{e?.name ?? p.exerciseId}</T>
-      <View style={{ height: 180, borderRadius: 16, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-        <T variant="small">{e?.videoUrl ? '▶' : t('videoUnavailable')}</T>
-        {e ? <T variant="small">{e.primary.join(', ').replace(/_/g, ' ')}</T> : null}
-      </View>
+      {coachOpen ? <GymCoach workoutId={id} exerciseId={p.exerciseId} onAction={onCoachAction} /> : null}
+      {e ? <VideoCard exercise={e} caption={e.primary.join(', ').replace(/_/g, ' ')} /> : null}
       <Card>
         <Row style={{ flexWrap: 'wrap' }}>
           <Pill text={`${p.sets} × ${p.timed && p.reps >= 120 ? `${Math.round(p.reps / 60)} min` : `${p.reps}${p.timed ? 's' : ''}`}`} />
           {p.loadKg ? <Pill text={`${p.loadKg} kg`} /> : null}
           <Pill text={`${t('tempo')} ${p.tempo}`} color={c.muted} />
-          <Pill text={`${t('rest')} ${p.restSec}s`} color={c.muted} />
+          <Pill text={`${t('rest')} ${restOverride ?? p.restSec}s`} color={c.muted} />
           <Pill text={p.intensity} color={c.muted} />
         </Row>
         <T variant="small">{p.loadGuidance}</T>

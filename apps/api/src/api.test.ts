@@ -164,6 +164,22 @@ describe('ZAK API end-to-end', () => {
     expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(429);
   });
 
+  it('in-workout coach answers from the current exercise and suggests safe changes', async () => {
+    const prog = (await request(app).get('/program').set(auth())).body.program;
+    const day = prog.schedule.filter((d: any) => d.type === 'workout')[3];
+    const w = (await request(app).post('/workouts').set(auth()).send({ date: day.date })).body;
+    const first = w.plan.sections.flatMap((s: any) => s.items)[0];
+    const next = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: "what's next?", exerciseId: first.exerciseId });
+    expect(next.status).toBe(200);
+    expect(next.body.intent).toBe('next');
+    expect(next.body.text).toMatch(/Set 1 of/);
+    const hard = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: 'this is hard', exerciseId: first.exerciseId });
+    expect(hard.body.actions.some((a: any) => a.type === 'adjust')).toBe(true);
+    const flag = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: 'I feel dizzy' });
+    expect(flag.body.safety).toBe(true);
+    expect((await request(app).post('/workouts/00000000-0000-0000-0000-000000000000/coach').set(auth()).send({ text: 'hi' })).status).toBe(404);
+  });
+
   it('persists replacements and blocks resuming a workout after a severe-pain check-in', async () => {
     const prog = (await request(app).get('/program').set(auth())).body.program;
     const day = prog.schedule.filter((d: any) => d.type === 'workout')[2];

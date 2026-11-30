@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
 import { Bullets, Button, Card, ErrorBox, Loading, Pill, Row, Screen, T } from '../../components/ui';
+import { VideoCard } from '../../components/VideoCard';
 import { useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
 
@@ -13,7 +13,7 @@ export default function ExerciseDetail() {
   return (
     <Screen>
       <T variant="h1" accessibilityRole="header">{e.name}</T>
-      <View style={{ height: 200, borderRadius: 16, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><T variant="small">{e.videoUrl ? '▶' : t('videoUnavailable')}</T></View>
+      <VideoCard exercise={e} height={180} />
       <Row style={{ flexWrap: 'wrap' }}>{e.primary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} />)}{e.secondary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} color={c.muted} />)}</Row>
       <Card><T variant="label">{t('equipmentNeeded')}</T><T>{e.equipment.join(', ').replace(/_/g, ' ')}</T></Card>
       <Card><T variant="label">{t('instructions')}</T><Bullets items={e.technique} /><T variant="label">{t('breathing')}</T><T>{e.breathing}</T></Card>

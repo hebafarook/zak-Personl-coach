@@ -10,6 +10,7 @@ import {
 } from '@zak/engine';
 import { checkPassword, hashPassword, requireAuth, requireRole, signToken, type AuthUser } from './auth';
 import { coach, type CoachContext } from './coach';
+import { gymCoach, type GymContext } from './gymCoach';
 import { one, q, tx } from './db';
 import { photoReader, type PlannedItem } from './vision';
 
@@ -63,6 +64,12 @@ class HttpError extends Error { constructor(public status: number, message: stri
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 const uid = (req: Request) => req.user!.id;
 const todayIso = (tz?: string) => new Date().toLocaleDateString('en-CA', { timeZone: tz || 'UTC' });
+
+export function replacementGuidance(sub: { equipment: Equipment[] }, item: { timed?: boolean }): string {
+  if (item.timed) return 'Replacement — same time, controlled form.';
+  if (sub.equipment.every((e) => e === 'bodyweight')) return 'Replacement — bodyweight, stop with 2–3 reps in reserve.';
+  return 'Replacement — choose a load that leaves 2–3 reps in reserve.';
+}
 
 export function effectiveEquipment(p: Profile): Equipment[] {
   const set = new Set<Equipment>(['bodyweight', ...p.equipment]);
@@ -479,7 +486,7 @@ export function createApp() {
       [w.id, req.params.exerciseId, b.status, b.technique ?? null, b.painReported ?? false, b.replacedWith ?? null, b.notes ?? null]);
     if (b.status === 'replaced' && b.replacedWith && w.status !== 'confirmed') {
       const sub = getExercise(b.replacedWith);
-      const plan = { ...w.plan, sections: w.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === req.params.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: 'Replacement — choose a load that leaves 2–3 reps in reserve.', replaces: i } : i)) })) };
+      const plan = { ...w.plan, sections: w.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === req.params.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: replacementGuidance(sub, i), replaces: i } : i)) })) };
       await q('UPDATE workouts SET plan=$2 WHERE id=$1', [w.id, plan]);
     }
     res.json(r);
@@ -493,6 +500,41 @@ export function createApp() {
     const sub = findSubstitute(req.params.exerciseId, { equipment: effectiveEquipment(profile), avoid, exclude: used });
     if (!sub) throw new HttpError(404, 'no_substitute');
     res.json(sub);
+  }));
+
+  // In-workout coach: knows the current exercise and logged sets; suggested actions are applied by the client.
+  app.post('/workouts/:id/coach', wrap(async (req, res) => {
+    const w = await ownWorkout(req);
+    const b = z.object({ text: z.string().trim().min(1).max(1000), exerciseId: z.string().max(100).optional() }).parse(req.body);
+    const { data: profile } = await loadProfile(uid(req));
+    const { findSubstitute } = await import('@zak/engine');
+    const items: any[] = w.plan.sections.flatMap((s: any) => s.items);
+    const sets = (await q('SELECT exercise_id, rpe FROM set_logs WHERE workout_id=$1 ORDER BY set_number', [w.id]));
+    const done = new Set((await q("SELECT exercise_id FROM exercise_logs WHERE workout_id=$1 AND status <> 'replaced'", [w.id])).map((r: any) => r.exercise_id));
+    const at = b.exerciseId ? items.findIndex((i) => i.exerciseId === b.exerciseId) : items.findIndex((i) => !done.has(i.exerciseId));
+    const cur = at >= 0 ? items[at] : undefined;
+    const nextItem = at >= 0 ? items.slice(at + 1).find((i) => !done.has(i.exerciseId)) : undefined;
+    const named = (id?: string) => (id && EXERCISES.some((e) => e.id === id) ? { id, name: getExercise(id).name } : undefined);
+    const used = items.map((i) => i.exerciseId);
+    const history = (await q('SELECT role, text FROM coach_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6', [uid(req)])).reverse();
+    const ctx: GymContext = {
+      name: profile.name.split(' ')[0], isYouth: isMinor(profile), history,
+      exercisesLeft: at >= 0 ? items.slice(at).filter((i) => !done.has(i.exerciseId) || i === cur).length : 0,
+      current: cur ? (() => {
+        const ex = getExercise(cur.exerciseId);
+        const mine = sets.filter((s: any) => s.exercise_id === cur.exerciseId);
+        return { id: ex.id, name: ex.name, sets: cur.sets, reps: cur.reps, timed: !!cur.timed, loadKg: cur.loadKg ?? null, restSec: cur.restSec, setsLogged: mine.length, lastRpe: mine.at(-1)?.rpe ?? undefined, technique: ex.technique, breathing: ex.breathing, safety: ex.safety, regression: named(ex.regression), progression: named(ex.progression) };
+      })() : undefined,
+      next: nextItem ? { name: getExercise(nextItem.exerciseId).name, sets: nextItem.sets, reps: nextItem.reps, timed: !!nextItem.timed, loadKg: nextItem.loadKg ?? null } : undefined,
+      substitute: (avoid) => {
+        if (!cur) return null;
+        const s = findSubstitute(cur.exerciseId, { equipment: effectiveEquipment(profile), avoid, exclude: used });
+        return s ? { id: s.id, name: s.name } : null;
+      },
+    };
+    const reply = await gymCoach.reply(b.text, ctx);
+    await q('INSERT INTO coach_messages(user_id, role, text) VALUES ($1,$2,$3), ($1,$4,$5)', [uid(req), 'user', b.text, 'coach', reply.text]);
+    res.json(reply);
   }));
 
   // Explicit user confirmation. Idempotent: the same key (or a repeat call) returns the original result.
