@@ -99,7 +99,8 @@ export default function Workout() {
       const saved: any[] = [];
       for (let n = 1; n <= p.sets; n++) {
         if (usedSets.has(n)) continue;
-        const v = entry.reps ?? p.reps;
+        // The on-screen value (possibly a one-set coach adjustment) applies to the current set; the rest follow the plan.
+        const v = n === nextSet ? entry.reps ?? p.reps : p.reps;
         saved.push(await api(`/workouts/${id}/sets`, { method: 'PUT', body: { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : v, seconds: p.timed ? v : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, pain: false } }));
       }
       setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !saved.some((s) => s.exercise_id === y.exercise_id && s.set_number === y.set_number)), ...saved] }));
