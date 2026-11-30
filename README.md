@@ -34,7 +34,8 @@ Tests: `npm run build:engine && DATABASE_URL=... npm test`
 
 ## Phase 1 limitations
 
-- The coach uses a deterministic mock (`apps/api/src/coach.ts`) behind a `CoachProvider` interface until an AI key is configured. Live voice and photo recognition are not yet enabled.
+- The coach uses a deterministic mock (`apps/api/src/coach.ts`) behind a `CoachProvider` interface until an AI key is configured. Live voice is not yet enabled.
+- Workout photos (camera or library, `POST /workouts/:id/photo`) are stored on the account, but the reader (`apps/api/src/vision.ts`) is a stand-in that pre-fills the planned sets for the user to edit. Swap `photoReader` for an AI vision implementation of `WorkoutPhotoReader` once a key is configured.
 - Apple/Google sign-in endpoints return `501` until provider credentials are configured.
 - Exercise videos are intentionally empty. Admins attach licensed media via `PUT /admin/exercises/:id/media`.
 - Nutrition shows estimated targets only; meal plans, food photos, marketplace, payments and dashboards are later phases.
