@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Bar, Bullets, Button, Card, Chips, ErrorBox, Loading, Pill, Row, Screen, T } from '../../components/ui';
 import { useApi } from '../../lib/hooks';
 import { programLabels } from '../../lib/i18n';
@@ -99,7 +99,8 @@ export default function ProgramScreen() {
             const tpl = d.templateKey ? p.templates.find((x: any) => x.key === d.templateKey) : null;
             const isOpen = open === d.day;
             return (
-              <Card key={d.day} onPress={tpl ? () => setOpen(isOpen ? null : d.day) : undefined} accessibilityLabel={`${t('day')} ${d.day}`} style={{ borderColor: d.date === today ? c.text : c.border, padding: 12 }}>
+              <Fragment key={d.day}>
+              <Card onPress={tpl ? () => setOpen(isOpen ? null : d.day) : undefined} accessibilityLabel={`${t('day')} ${d.day}`} style={{ borderColor: d.date === today ? c.text : c.border, padding: 12 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <T variant="label">{weekday(d.date, locale)} {fmt(d.date, locale)} · {t('day')} {d.day}</T>
                   <Pill text={d.type.replace('_', ' ')} color={d.type === 'workout' ? c.accent : d.type === 'reassessment' ? c.warn : d.type === 'active_recovery' ? c.success : c.muted} />
@@ -110,8 +111,9 @@ export default function ProgramScreen() {
                 {tpl && isOpen ? tpl.sections.map((s: any) => (
                   <T key={s.key} variant="small">{s.title}: {s.items.map((i: any) => `${pretty(i.exerciseId)} ${i.sets}×${i.timed && i.reps >= 120 ? `${Math.round(i.reps / 60)}min` : `${i.reps}${i.timed ? 's' : ''}`}${i.loadKg ? ` @${i.loadKg}kg` : ''}`).join(', ')}</T>
                 )) : null}
-                {d.date === today && tpl ? <Button title={t('today')} onPress={() => router.push('/today')} /> : null}
               </Card>
+              {d.date === today && tpl ? <Button title={t('today')} onPress={() => router.push('/today')} /> : null}
+              </Fragment>
             );
           })}
         </>
