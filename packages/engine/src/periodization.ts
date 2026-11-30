@@ -79,6 +79,20 @@ export function weekKind(week: number, total: number, clearanceRequired = false)
   return week % 2 === 0 ? 'build' : 'overload';
 }
 
+/** The microcycle week that contains `date`, or null outside the current block. */
+export function weekOf(program: Program, date: string): { week: number; kind: WeekKind; label: string; volumePct: number; rpe: string } | null {
+  const offset = Math.floor((Date.parse(date) - Date.parse(program.startDate)) / 86_400_000);
+  if (!(offset >= 0 && offset < program.lengthDays)) return null;
+  const week = Math.floor(offset / 7) + 1;
+  const kind = weekKind(week, Math.ceil(program.lengthDays / 7), program.clearanceRequired);
+  return { week, kind, ...WEEK[kind] };
+}
+
+/** Sets for a resistance prescription in a lighter week (e.g. 70% deload). */
+export function weekSets(sets: number, volumePct: number): number {
+  return volumePct < 100 ? Math.max(1, Math.round((sets * volumePct) / 100)) : sets;
+}
+
 export function periodize(program: Program, opts: { goal: GoalKey; youth: boolean; minWeeks?: number }): Periodization {
   const minWeeks = opts.minWeeks ?? 16;
   const cap: OptPhase = opts.youth ? 3 : 5;

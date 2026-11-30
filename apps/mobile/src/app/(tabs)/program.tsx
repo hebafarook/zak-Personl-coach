@@ -109,7 +109,7 @@ export default function ProgramScreen() {
                 {tpl ? <T variant="small">{tpl.focus} · ~{tpl.estimatedMinutes} {t('minutesShort')}</T> : null}
                 {d.milestone ? <T variant="small" color={c.success}>{d.milestone}{d.photoDay ? ' · 📷' : ''}</T> : null}
                 {tpl && isOpen ? tpl.sections.map((s: any) => (
-                  <T key={s.key} variant="small">{s.title}: {s.items.map((i: any) => `${pretty(i.exerciseId)} ${i.sets}×${i.timed && i.reps >= 120 ? `${Math.round(i.reps / 60)}min` : `${i.reps}${i.timed ? 's' : ''}`}${i.loadKg ? ` @${i.loadKg}kg` : ''}`).join(', ')}</T>
+                  <T key={s.key} variant="small">{s.title}: {s.items.map((i: any) => `${pretty(i.exerciseId)} ${s.key === 'resistance' && selWeek.volumePct < 100 ? Math.max(1, Math.round((i.sets * selWeek.volumePct) / 100)) : i.sets}×${i.timed && i.reps >= 120 ? `${Math.round(i.reps / 60)}min` : `${i.reps}${i.timed ? 's' : ''}`}${i.loadKg ? ` @${i.loadKg}kg` : ''}`).join(', ')}</T>
                 )) : null}
               </Card>
               {d.date === today && tpl ? <Button title={t('today')} onPress={() => router.push('/today')} /> : null}

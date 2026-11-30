@@ -427,7 +427,7 @@ const RECOVERY_SECTIONS: SectionKey[] = ['warmup', 'foam_roll', 'mobility', 'fle
 
 /** Apply today's readiness and any reported pain to a template — never modifies the stored program. */
 export function adaptTemplateForToday(
-  template: WorkoutTemplate, opts: { multiplier: number; avoidAreas: PainArea[]; equipment: Equipment[]; phase: OptPhase; recoveryOnly?: boolean },
+  template: WorkoutTemplate, opts: { multiplier: number; avoidAreas: PainArea[]; equipment: Equipment[]; phase: OptPhase; recoveryOnly?: boolean; week?: { label: string; volumePct: number } },
 ): { template: WorkoutTemplate; changes: string[] } {
   const changes: string[] = [];
   const avoid = new Set(opts.avoidAreas);
@@ -452,9 +452,11 @@ export function adaptTemplateForToday(
         const load = out.loadKg ? roundLoad(out.loadKg * Math.max(0.6, opts.multiplier), e) : null;
         out = { ...out, sets, loadKg: load };
       }
+      if (opts.week && opts.week.volumePct < 100 && s.key === 'resistance') out = { ...out, sets: Math.max(1, Math.round((out.sets * opts.week.volumePct) / 100)) };
       return [out];
     }),
   })).filter((s) => s.items.length);
+  if (opts.week && opts.week.volumePct < 100) changes.push(`${opts.week.label} week: resistance sets set to about ${opts.week.volumePct}% of a regular week.`);
   if (opts.multiplier < 1) changes.push(`Resistance volume and load reduced to about ${Math.round(opts.multiplier * 100)}% based on today's readiness.`);
   return { template: { ...template, sections, estimatedMinutes: estimateMinutes(sections) }, changes };
 }

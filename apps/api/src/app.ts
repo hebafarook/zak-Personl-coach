@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   adaptAfterSession, adaptTemplateForToday, ageFromDob, AssessmentValidationError, buildContext, buildReport, categoryIntro,
   CATEGORIES, epley1RM, evaluateReadiness, EXERCISES, generateProgram, getExercise, GYM_EQUIPMENT, isMinor, ITEM_BY_ID,
-  mifflinStJeor, periodize, recordAnswer, rescheduleMissed, reviewPhase, searchExercises, sessionState, youthGuard,
+  mifflinStJeor, periodize, weekOf, recordAnswer, rescheduleMissed, reviewPhase, searchExercises, sessionState, youthGuard,
   type AssessmentItem, type AssessmentResult, type CheckIn, type Equipment, type Exercise, type ExerciseLog, type Goals,
   type Profile, type Program, type ProgramType, type SessionLog,
 } from '@zak/engine';
@@ -139,16 +139,20 @@ async function todayPayload(userId: string, date: string) {
   const nextMilestone = program.schedule.find((d) => d.milestone && d.date >= date) ?? null;
   let template = day?.templateKey ? program.templates.find((t) => t.key === day.templateKey) ?? null : null;
   let changes: string[] = [];
+  const week = weekOf(program, date);
   if (workout) { template = workout.plan; changes = workout.changes; }
-  else if (template && checkin) {
-    const adapted = adaptTemplateForToday(template, { multiplier: checkin.result.intensityMultiplier, avoidAreas: checkin.result.avoidAreas, equipment: effectiveEquipment(profile), phase: program.phase, recoveryOnly: ['mobility', 'active_recovery'].includes(checkin.result.decision) });
+  else if (template && (checkin || (week && week.volumePct < 100))) {
+    const adapted = adaptTemplateForToday(template, {
+      multiplier: checkin?.result.intensityMultiplier ?? 1, avoidAreas: checkin?.result.avoidAreas ?? [], equipment: effectiveEquipment(profile), phase: program.phase,
+      recoveryOnly: !!checkin && ['mobility', 'active_recovery'].includes(checkin.result.decision), week: week ?? undefined,
+    });
     template = adapted.template; changes = adapted.changes;
   }
   const blocked = checkin && ['rest', 'professional_evaluation'].includes(checkin.result.decision);
   return {
     date, dayNumber: day?.day ?? null, dayType: day?.type ?? null, lengthDays: program.lengthDays,
     phase: program.phase, phaseName: program.phaseName, programType: program.programType, version: pv.version,
-    milestone: day?.milestone ?? null, photoDay: !!day?.photoDay, nextMilestone,
+    week, milestone: day?.milestone ?? null, photoDay: !!day?.photoDay, nextMilestone,
     readiness: checkin?.result ?? null, needsCheckIn: !checkin,
     template: blocked ? null : template, changes, blockedReason: blocked ? checkin!.result.reasons.join(' ') : null,
     workout: workout ? { id: workout.id, status: workout.status } : null,
