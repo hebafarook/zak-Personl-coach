@@ -165,7 +165,7 @@ export function createApp() {
   app.get('/health', (_req, res) => res.json({ ok: true }));
 
   // ---------- Auth ----------
-  const Creds = z.object({ email: z.string().email().transform((s) => s.toLowerCase()), password: z.string().min(8).max(200) });
+  const Creds = z.object({ email: z.string().email().transform((s) => s.toLowerCase()), password: z.string().min(8).refine((p) => Buffer.byteLength(p, 'utf8') <= 72, 'password_too_long') });
   app.post('/auth/register', wrap(async (req, res) => {
     const { email, password } = Creds.parse(req.body);
     const exists = await one('SELECT 1 FROM users WHERE email=$1', [email]);
