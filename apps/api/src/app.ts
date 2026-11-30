@@ -395,9 +395,15 @@ export function createApp() {
   app.put('/workouts/:id/exercises/:exerciseId', wrap(async (req, res) => {
     const w = await ownWorkout(req);
     const b = z.object({ status: z.enum(['full', 'partial', 'skipped', 'replaced']), technique: z.enum(['good', 'fair', 'poor']).optional(), painReported: z.boolean().optional(), replacedWith: z.string().optional(), notes: z.string().max(500).optional() }).parse(req.body);
+    if (b.replacedWith && !EXERCISES.some((e) => e.id === b.replacedWith)) throw new HttpError(422, 'unknown_exercise');
     const r = await one(`INSERT INTO exercise_logs(workout_id, exercise_id, status, technique, pain_reported, replaced_with, notes) VALUES ($1,$2,$3,$4,$5,$6,$7)
       ON CONFLICT (workout_id, exercise_id) DO UPDATE SET status=EXCLUDED.status, technique=EXCLUDED.technique, pain_reported=EXCLUDED.pain_reported, replaced_with=EXCLUDED.replaced_with, notes=EXCLUDED.notes RETURNING *`,
       [w.id, req.params.exerciseId, b.status, b.technique ?? null, b.painReported ?? false, b.replacedWith ?? null, b.notes ?? null]);
+    if (b.status === 'replaced' && b.replacedWith && w.status !== 'confirmed') {
+      const sub = getExercise(b.replacedWith);
+      const plan = { ...w.plan, sections: w.plan.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => (i.exerciseId === req.params.exerciseId ? { ...i, exerciseId: sub.id, loadKg: null, loadGuidance: 'Replacement — choose a load that leaves 2–3 reps in reserve.' } : i)) })) };
+      await q('UPDATE workouts SET plan=$2 WHERE id=$1', [w.id, plan]);
+    }
     res.json(r);
   }));
   app.get('/workouts/:id/substitute/:exerciseId', wrap(async (req, res) => {
