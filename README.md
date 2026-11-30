@@ -15,7 +15,7 @@ Monorepo:
 Requirements: Node 22.13+ (Expo SDK 58), Docker.
 
 ```bash
-docker run -d --name zak-pg -e POSTGRES_USER=zak -e POSTGRES_PASSWORD=zak -e POSTGRES_DB=zak -p 5432:5432 postgres:16
+docker run -d --name zak-pg -e POSTGRES_USER=zak -e POSTGRES_PASSWORD=zak -e POSTGRES_DB=zak -p 127.0.0.1:5432:5432 postgres:16
 npm install
 npm run build:engine
 DATABASE_URL=postgres://zak:zak@localhost:5432/zak npm run dev:api   # http://localhost:4000 (runs migrations)
