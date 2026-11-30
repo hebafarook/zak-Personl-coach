@@ -387,18 +387,28 @@ export function createApp() {
 
   // Upsert a set. After confirmation, edits are corrections and are audited.
   const MAX_PHOTOS_PER_WORKOUT = 5;
+  // The stored type comes from the bytes: pickers may re-encode (e.g. iOS returns JPEG for a selected PNG).
+  const sniffImage = (b: Buffer): string | null => {
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+    if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+    if (b.toString('ascii', 4, 8) === 'ftyp' && /^(heic|heix|hevc|hevx|mif1|msf1)$/.test(b.toString('ascii', 8, 12))) return 'image/heic';
+    return null;
+  };
   const PhotoSchema = z.object({ imageBase64: z.string().min(16).max(11_000_000), mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']) });
   app.post('/workouts/:id/photo', express.json({ limit: '12mb' }), wrap(async (req, res) => {
     const w = await ownWorkout(req);
     const b = PhotoSchema.parse(req.body);
     const image = Buffer.from(b.imageBase64.replace(/^data:[^,]+,/, ''), 'base64');
     if (!image.length || image.length > 8 * 1024 * 1024) throw new HttpError(413, 'photo_too_large');
+    const mimeType = sniffImage(image);
+    if (!mimeType) throw new HttpError(415, 'unsupported_image');
     const count = await one<{ n: number }>('SELECT count(*)::int AS n FROM workout_photos WHERE workout_id=$1', [w.id]);
     if (count!.n >= MAX_PHOTOS_PER_WORKOUT) throw new HttpError(429, 'photo_limit');
     const plan: PlannedItem[] = w.plan.sections.flatMap((s: any) => s.items.map((i: any) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, timed: i.timed, loadKg: i.loadKg })));
-    const reading = await photoReader.read(image, b.mimeType, plan);
+    const reading = await photoReader.read(image, mimeType, plan);
     const row = await one<{ id: string; created_at: string }>('INSERT INTO workout_photos(user_id, workout_id, mime_type, image, provider, extracted) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at',
-      [uid(req), w.id, b.mimeType, image, reading.provider, reading]);
+      [uid(req), w.id, mimeType, image, reading.provider, reading]);
     res.status(201).json({ photoId: row!.id, createdAt: row!.created_at, ...reading });
   }));
   app.get('/workouts/:id/photos', wrap(async (req, res) => {

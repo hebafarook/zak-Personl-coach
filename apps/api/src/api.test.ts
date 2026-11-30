@@ -126,15 +126,20 @@ describe('ZAK API end-to-end', () => {
     expect(w.status).toBe(201);
     const bad = await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: 'abc', mimeType: 'image/gif' });
     expect(bad.status).toBe(422);
-    const img = Buffer.alloc(2048, 7).toString('base64');
+    const img = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2048, 7)]).toString('base64');
     const r = await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.entries.length).toBe(w.body.plan.sections.flatMap((s: any) => s.items).length);
     expect(r.body.confidence).toBe('low');
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]).toString('base64');
+    expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: Buffer.alloc(64, 7).toString('base64'), mimeType: 'image/jpeg' })).status).toBe(415);
+    const list0 = await request(app).get(`/workouts/${w.body.id}/photos`).set(auth());
+    expect(list0.body).toHaveLength(1);
+    expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: png, mimeType: 'image/jpeg' })).status).toBe(201);
     const list = await request(app).get(`/workouts/${w.body.id}/photos`).set(auth());
-    expect(list.body).toHaveLength(1);
+    expect(list.body[0].mime_type).toBe('image/png');
     expect(list.body[0].image).toBeUndefined();
-    for (let i = 0; i < 4; i++) expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(201);
+    for (let i = 0; i < 3; i++) expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(201);
     expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(429);
   });
 
