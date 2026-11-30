@@ -1,4 +1,5 @@
-import React from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSession } from '../lib/session';
@@ -27,15 +28,54 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
   return <View style={s}>{children}</View>;
 }
 
-export function Button({ title, onPress, variant = 'primary', disabled, loading, style, testID }: { title: string; onPress?: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; disabled?: boolean; loading?: boolean; style?: ViewStyle; testID?: string }) {
+export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+export function Button({ title, onPress, variant = 'primary', disabled, loading, style, testID, icon }: { title: string; onPress?: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; disabled?: boolean; loading?: boolean; style?: ViewStyle; testID?: string; icon?: IconName }) {
   const { c } = useSession();
   const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.danger }[variant];
   const fg = variant === 'primary' || variant === 'danger' ? c.accentText : variant === 'ghost' ? c.accent : c.text;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled }} disabled={disabled || loading} onPress={onPress}
-      style={({ pressed }) => [{ minHeight: 52, borderRadius: radius.md, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(5), opacity: disabled ? 0.45 : pressed ? 0.85 : 1, borderWidth: variant === 'secondary' ? 1 : 0, borderColor: c.border }, style]}>
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={{ color: fg, fontSize: 16, fontWeight: '700' }}>{title}</Text>}
+      style={({ pressed }) => [{ minHeight: 52, borderRadius: radius.md, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: space(5), opacity: disabled ? 0.45 : pressed ? 0.85 : 1, borderWidth: variant === 'secondary' ? 1 : 0, borderColor: c.border }, style]}>
+      {loading ? <ActivityIndicator color={fg} /> : <>{icon ? <Ionicons name={icon} size={20} color={fg} /> : null}<Text style={{ color: fg, fontSize: 16, fontWeight: '700' }}>{title}</Text></>}
     </Pressable>
+  );
+}
+
+export function IconButton({ icon, label, onPress, active, testID }: { icon: IconName; label: string; onPress: () => void; active?: boolean; testID?: string }) {
+  const { c } = useSession();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.accent : c.surface2, opacity: pressed ? 0.8 : 1 })}>
+      <Ionicons name={icon} size={22} color={active ? c.accentText : c.text} />
+    </Pressable>
+  );
+}
+
+/** Big −/+ control for gym use; the middle field also accepts typing. */
+export function Stepper({ label, value, step, onChange, testID, unit }: { label: string; value: number; step: number; onChange: (n: number) => void; testID?: string; unit?: string }) {
+  const { c } = useSession();
+  const [txt, setTxt] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (value !== prev) { setPrev(value); if (parseFloat(txt.replace(',', '.')) !== value) setTxt(String(value)); }
+  const bump = (d: number) => onChange(Math.max(0, Math.round((value + d) * 100) / 100));
+  const side = (d: number) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${d > 0 ? '+' : '-'}${step}`} onPress={() => bump(d)}
+      style={({ pressed }) => ({ width: 48, height: 52, borderRadius: radius.md, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+      <Ionicons name={d > 0 ? 'add' : 'remove'} size={24} color={c.text} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flex: 1, gap: 6 }}>
+      <T variant="label" style={{ textAlign: 'center' }}>{unit ? `${label} (${unit})` : label}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {side(-step)}
+        <TextInput testID={testID} accessibilityLabel={label} keyboardType="decimal-pad" value={txt} selectTextOnFocus
+          onChangeText={(s) => { setTxt(s); const n = parseFloat(s.replace(',', '.')); if (!Number.isNaN(n)) onChange(n); }}
+          style={{ flex: 1, minWidth: 44, height: 52, textAlign: 'center', fontSize: 24, fontWeight: '800', color: c.text, borderRadius: radius.md, backgroundColor: c.bg }} />
+        {side(step)}
+      </View>
+    </View>
   );
 }
 

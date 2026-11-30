@@ -156,13 +156,15 @@ async function todayPayload(userId: string, date: string) {
     template = adapted.template; changes = adapted.changes;
   }
   const blocked = checkin && ['rest', 'professional_evaluation'].includes(checkin.result.decision);
+  const logs = workout ? await q<{ exercise_id: string; status: string }>('SELECT exercise_id, status FROM exercise_logs WHERE workout_id=$1', [workout.id]) : [];
+  const named = template ? { ...template, sections: template.sections.map((s: any) => ({ ...s, items: s.items.map((i: any) => ({ ...i, name: EXERCISES.some((e) => e.id === i.exerciseId) ? getExercise(i.exerciseId).name : i.exerciseId })) })) } : null;
   return {
     date, dayNumber: day?.day ?? null, dayType: day?.type ?? null, lengthDays: program.lengthDays,
     phase: program.phase, phaseName: program.phaseName, programType: program.programType, version: pv.version,
     week, milestone: day?.milestone ?? null, photoDay: !!day?.photoDay, nextMilestone,
     readiness: checkin?.result ?? null, needsCheckIn: !checkin,
-    template: blocked ? null : template, changes, blockedReason: blocked ? checkin!.result.reasons.join(' ') : null,
-    workout: workout ? { id: workout.id, status: workout.status } : null,
+    template: blocked ? null : named, changes, blockedReason: blocked ? checkin!.result.reasons.join(' ') : null,
+    workout: workout ? { id: workout.id, status: workout.status, exercises: Object.fromEntries(logs.map((l) => [l.exercise_id, l.status])) } : null,
     completion: { confirmed: confirmed.length, planned: plannedSoFar, pct: plannedSoFar ? Math.round((confirmed.length / plannedSoFar) * 100) : 0 },
     nutrition: nutritionTarget(profile, goals),
     recovery: checkin?.result.decision === 'normal' ? 'Cool down fully and aim for 7–9 hours of sleep.' : checkin ? checkin.result.reasons.join(' ') : 'Complete your check-in so ZAK can tune today\'s session.',

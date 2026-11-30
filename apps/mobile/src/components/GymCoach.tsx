@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { api } from '../lib/api';
@@ -37,7 +38,7 @@ export function GymCoach({ workoutId, exerciseId, onAction }: { workoutId: strin
 
   return (
     <Card style={{ gap: 10 }} accessibilityLabel="gym-coach">
-      <T variant="h3">💬 {t('askZak')}</T>
+      <Row><Ionicons name="chatbubble-ellipses" size={20} color={c.accent} /><T variant="h3">{t('askZak')}</T></Row>
       {msgs.length === 0 ? <T variant="small" color={c.muted}>{t('coachIntro')}</T> : null}
       {msgs.slice(-6).map((m, k, arr) => {
         const i = msgs.length - arr.length + k;

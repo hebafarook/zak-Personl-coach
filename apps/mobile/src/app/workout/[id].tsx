@@ -1,16 +1,17 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { GymCoach, type CoachAction } from '../../components/GymCoach';
-import { Bullets, Button, Card, Chips, ErrorBox, Loading, NumberInput, Pill, Row, Scale, Screen, T } from '../../components/ui';
+import { Bar, Bullets, Button, Card, Chips, ErrorBox, IconButton, Loading, NumberInput, Pill, Row, Screen, Stepper, T } from '../../components/ui';
 import { VideoCard } from '../../components/VideoCard';
 import { api, newKey } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { openVideo } from '../../lib/video';
 
 export default function Workout() {
-  const { id, photo } = useLocalSearchParams<{ id: string; photo?: string }>();
+  const { id, photo, ex } = useLocalSearchParams<{ id: string; photo?: string; ex?: string }>();
   const { t, c } = useSession();
   const [w, setW] = useState<any>(null);
   const [lib, setLib] = useState<Record<string, any>>({});
@@ -28,6 +29,8 @@ export default function Workout() {
   const [review, setReview] = useState<any[] | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
   const [restOverride, setRestOverride] = useState<number | null>(null);
+  const [showList, setShowList] = useState(false);
+  const [showHow, setShowHow] = useState(false);
 
   async function load() {
     try {
@@ -39,16 +42,22 @@ export default function Workout() {
   }
   useEffect(() => {
     let alive = true;
-    Promise.all([api(`/workouts/${id}`), api<any[]>('/exercises')]).then(([data, ex]) => {
+    Promise.all([api<any>(`/workouts/${id}`), api<any[]>('/exercises')]).then(([data, lst]) => {
       if (!alive) return;
       setW(data);
-      setLib(Object.fromEntries(ex.map((e) => [e.id, e])));
+      // Open on the exercise tapped in the daily plan, otherwise resume at the first one not yet logged.
+      const all = data.plan.sections.flatMap((x: any) => x.items);
+      const done = (exId: string) => data.exercises?.some((l: any) => l.exercise_id === exId && l.status !== 'replaced');
+      const want = ex ? all.findIndex((i: any) => i.exerciseId === ex) : all.findIndex((i: any) => !done(i.exerciseId));
+      if (want > 0) setIdx(want);
+      setLib(Object.fromEntries(lst.map((e) => [e.id, e])));
     }, (e) => { if (alive) setError(e); });
     return () => { alive = false; };
-  }, [id]);
+  }, [id, ex]);
   useEffect(() => { if (rest <= 0) return; const h = setTimeout(() => setRest((r) => r - 1), 1000); return () => clearTimeout(h); }, [rest]);
 
   const items = useMemo(() => (w ? w.plan.sections.flatMap((s: any) => s.items.map((i: any) => ({ ...i, section: s.title }))) : []), [w]);
+  const statusOf = (exId: string): string | undefined => w?.exercises?.find((l: any) => l.exercise_id === exId && l.status !== 'replaced')?.status;
   if (!w && !error) return <Loading />;
   if (!w) return <Screen><ErrorBox error={error} onRetry={load} /></Screen>;
   const p = items[idx];
@@ -74,8 +83,25 @@ export default function Workout() {
   }
   async function finishExercise(status: 'full' | 'partial' | 'skipped') {
     await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique, painReported: logged.some((s: any) => s.pain) || entry.pain } });
-    setTechnique('good'); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false });
-    if (idx < items.length - 1) setIdx(idx + 1); else setConfirming(true);
+    setW((x: any) => ({ ...x, exercises: [...(x.exercises ?? []).filter((l: any) => l.exercise_id !== p.exerciseId), { exercise_id: p.exerciseId, status }] }));
+    setTechnique('good'); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false);
+    const open = (k: number) => k !== idx && !statusOf(items[k].exerciseId);
+    const after = items.findIndex((_: any, k: number) => k > idx && open(k));
+    const any = after >= 0 ? after : items.findIndex((_: any, k: number) => open(k));
+    if (any >= 0) setIdx(any); else setConfirming(true);
+  }
+  async function doneAsPlanned() {
+    setBusy(true); setError(null);
+    try {
+      const saved: any[] = [];
+      for (let n = 1; n <= p.sets; n++) {
+        if (usedSets.has(n)) continue;
+        const v = entry.reps ?? p.reps;
+        saved.push(await api(`/workouts/${id}/sets`, { method: 'PUT', body: { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : v, seconds: p.timed ? v : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, pain: false } }));
+      }
+      setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !saved.some((s) => s.exercise_id === y.exercise_id && s.set_number === y.set_number)), ...saved] }));
+      await finishExercise('full');
+    } catch (err) { setError(err); } finally { setBusy(false); }
   }
   async function swapTo(exerciseId: string) {
     await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: 'replaced', replacedWith: exerciseId } });
@@ -198,60 +224,151 @@ export default function Workout() {
     <Screen>
       <T variant="h1">{t('confirmTitle')}</T>
       <T>{t('confirmBody')}</T>
-      {items.map((i: any) => {
-        const ss = w.sets.filter((s: any) => s.exercise_id === i.exerciseId).sort((a: any, b: any) => a.set_number - b.set_number);
-        return <Card key={i.exerciseId} style={{ padding: 12 }}><T variant="h3">{lib[i.exerciseId]?.name ?? i.exerciseId}</T><T variant="small">{ss.length ? ss.map((s: any) => `${s.seconds ?? s.reps}${s.seconds ? 's' : ''}${s.load_kg ? `×${Number(s.load_kg)}kg` : ''}${s.pain ? ' ⚠' : ''}`).join(' · ') : '—'}</T></Card>;
-      })}
+      <Card style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+        <View style={{ alignItems: 'center' }}><T variant="h2">{items.filter((i: any) => w.sets.some((s: any) => s.exercise_id === i.exerciseId)).length}/{items.length}</T><T variant="small">{t('exercisesList')}</T></View>
+        <View style={{ alignItems: 'center' }}><T variant="h2">{w.sets.length}</T><T variant="small">{t('wlSets')}</T></View>
+        <View style={{ alignItems: 'center' }}><T variant="h2">{Math.round(w.sets.reduce((a: number, s: any) => a + (Number(s.load_kg) || 0) * (s.reps || 0), 0))}</T><T variant="small">kg</T></View>
+      </Card>
+      <Card style={{ padding: 8, gap: 0 }}>
+        {items.map((i: any) => {
+          const ss = w.sets.filter((s: any) => s.exercise_id === i.exerciseId).sort((a: any, b: any) => a.set_number - b.set_number);
+          const st = statusOf(i.exerciseId) ?? (ss.length ? 'partial' : undefined);
+          const ic = st === 'full' || (ss.length >= i.sets) ? { name: 'checkmark-circle' as const, color: c.success } : ss.length ? { name: 'ellipse-outline' as const, color: c.warn } : { name: 'remove-circle-outline' as const, color: c.muted };
+          return (
+            <View key={i.exerciseId} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 }}>
+              <Ionicons name={ic.name} size={22} color={ic.color} />
+              <View style={{ flex: 1 }}>
+                <T style={{ fontWeight: '600' }}>{lib[i.exerciseId]?.name ?? i.exerciseId}</T>
+                <T variant="small">{ss.length ? ss.map((s: any) => `${s.seconds ?? s.reps}${s.seconds ? 's' : ''}${s.load_kg ? ` × ${Number(s.load_kg)} kg` : ''}${s.pain ? ' ⚠' : ''}`).join('  ·  ') + (ss.every((s: any) => !s.seconds && !Number(s.load_kg)) ? ` ${t('reps').toLowerCase()}` : '') : st === 'skipped' ? t('wlSkipped') : t('wlPending')}</T>
+              </View>
+            </View>
+          );
+        })}
+      </Card>
       <ErrorBox error={error} />
       <Button testID="confirm-workout" title={t('confirm')} onPress={confirm} loading={busy} disabled={w.status === 'confirmed' && !w.confirm_result} />
       <Button variant="secondary" title={t('back')} onPress={() => setConfirming(false)} />
     </Screen>
   );
 
+  const doneExercises = items.filter((i: any) => statusOf(i.exerciseId)).length;
+  const fmt = (n: number, timed: boolean) => (timed ? (n >= 120 ? `${Math.round(n / 60)} min` : `${n}s`) : `${n}`);
+  const target = `${fmt(p.reps, !!p.timed)}${p.timed ? '' : ` ${t('reps').toLowerCase()}`}${p.loadKg ? ` · ${p.loadKg} kg` : ''}`;
+  const rows = Array.from({ length: Math.max(p.sets, logged.length) }, (_, k) => k + 1);
+  const allSetsDone = doneAfter > p.sets;
+  const EFFORT = [{ value: '5', label: t('effortEasy') }, { value: '7', label: t('effortGood') }, { value: '9', label: t('effortHard') }, { value: '10', label: t('wlMax') }];
+  const loaded = !p.timed && (!!p.loadKg || !!e?.equipment?.some((q: string) => q !== 'bodyweight'));
+  const icon = (st?: string) => (st === 'full' ? { name: 'checkmark-circle' as const, color: c.success } : st === 'partial' ? { name: 'ellipse-outline' as const, color: c.warn } : st === 'skipped' ? { name: 'remove-circle-outline' as const, color: c.muted } : { name: 'ellipse-outline' as const, color: c.border });
+
   return (
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="label">{p.section} · {idx + 1}/{items.length}</T>
-        <Button variant="ghost" title="✕" onPress={() => router.back()} style={{ minHeight: 40 }} />
-      </Row>
-      <Row>
-        <Button testID="open-photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={() => setPhotoMode(true)} style={{ minHeight: 44, flex: 1 }} />
-        <Button testID="open-coach" variant={coachOpen ? 'primary' : 'secondary'} title={`💬 ${t('askZak')}`} onPress={() => setCoachOpen((o) => !o)} style={{ minHeight: 44, flex: 1 }} />
-      </Row>
-      <T variant="h1" accessibilityRole="header">{e?.name ?? p.exerciseId}</T>
-      {coachOpen ? <GymCoach workoutId={id} exerciseId={p.exerciseId} onAction={onCoachAction} /> : null}
-      {e ? <VideoCard exercise={e} caption={e.primary.join(', ').replace(/_/g, ' ')} /> : null}
-      <Card>
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Pill text={`${p.sets} × ${p.timed && p.reps >= 120 ? `${Math.round(p.reps / 60)} min` : `${p.reps}${p.timed ? 's' : ''}`}`} />
-          {p.loadKg ? <Pill text={`${p.loadKg} kg`} /> : null}
-          <Pill text={`${t('tempo')} ${p.tempo}`} color={c.muted} />
-          <Pill text={`${t('rest')} ${restOverride ?? p.restSec}s`} color={c.muted} />
-          <Pill text={p.intensity} color={c.muted} />
+        <IconButton icon="chevron-back" label={t('back')} onPress={() => router.back()} />
+        <Pressable testID="open-overview" accessibilityRole="button" accessibilityLabel={t('exercisesList')} onPress={() => setShowList((v) => !v)} style={{ flex: 1, alignItems: 'center' }}>
+          <T variant="label">{p.section}</T>
+          <Row style={{ gap: 4 }}><T variant="h3">{t('wlExercise')} {idx + 1} {t('wlOf')} {items.length}</T><Ionicons name={showList ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} /></Row>
+        </Pressable>
+        <Row style={{ gap: 6 }}>
+          <IconButton testID="open-photo-log" icon="camera-outline" label={t('logWithCamera')} onPress={() => setPhotoMode(true)} />
+          <IconButton testID="open-coach" icon="chatbubble-ellipses-outline" label={t('askZak')} active={coachOpen} onPress={() => setCoachOpen((o) => !o)} />
         </Row>
-        <T variant="small">{p.loadGuidance}</T>
-        {prev ? <T variant="small">{t('previous')}: {prev.reps} reps{prev.load_kg ? ` @ ${Number(prev.load_kg)} kg` : ''}</T> : null}
-        {e ? <><T variant="label">{t('instructions')}</T><Bullets items={e.technique} /><T variant="small">{t('breathing')}: {e.breathing}</T><T variant="small">{t('mistakes')}: {e.mistakes.join('; ')}</T><T variant="small" color={c.warn}>{e.safety}</T></> : null}
+      </Row>
+      <Bar pct={items.length ? (doneExercises / items.length) * 100 : 0} color={c.success} />
+
+      {showList ? (
+        <Card style={{ padding: 8, gap: 0 }}>
+          {items.map((i: any, k: number) => {
+            const ic = icon(statusOf(i.exerciseId));
+            return (
+              <Pressable key={i.exerciseId} accessibilityRole="button" accessibilityLabel={lib[i.exerciseId]?.name ?? i.exerciseId} onPress={() => { setIdx(k); setShowList(false); setRest(0); setEntry({ rpe: 7, pain: false }); }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, backgroundColor: k === idx ? c.surface2 : 'transparent' }}>
+                <Ionicons name={ic.name} size={20} color={ic.color} />
+                <T style={{ flex: 1, fontWeight: k === idx ? '700' : '400' }}>{lib[i.exerciseId]?.name ?? i.exerciseId}</T>
+                <T variant="small">{i.sets} × {fmt(i.reps, !!i.timed)}</T>
+              </Pressable>
+            );
+          })}
+        </Card>
+      ) : null}
+
+      <View style={{ gap: 6 }}>
+        <T variant="h1" accessibilityRole="header">{e?.name ?? p.exerciseId}</T>
+        <Row style={{ flexWrap: 'wrap' }}>
+          <Pill text={`${p.sets} × ${target}`} />
+          <Pill text={`${t('rest')} ${restOverride ?? p.restSec}s`} color={c.muted} />
+          <Pill text={`${t('tempo')} ${p.tempo}`} color={c.muted} />
+        </Row>
+        {prev ? <T variant="small">{t('previous')}: {prev.reps} {t('reps').toLowerCase()}{prev.load_kg ? ` · ${Number(prev.load_kg)} kg` : ''}</T> : null}
+        {p.loadGuidance ? <T variant="small">{p.loadGuidance}</T> : null}
+      </View>
+
+      {coachOpen ? <GymCoach workoutId={id} exerciseId={p.exerciseId} onAction={onCoachAction} /> : null}
+
+      <Card style={{ gap: 0, paddingVertical: 8 }}>
+        {rows.map((n) => {
+          const st = logged.find((x: any) => x.set_number === n);
+          const now = !st && n === nextSet && !allSetsDone;
+          return (
+            <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 10, backgroundColor: now ? c.accent + '1A' : 'transparent' }}>
+              {st ? <Ionicons name="checkmark-circle" size={26} color={c.success} /> : (
+                <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: now ? c.accent : c.border, alignItems: 'center', justifyContent: 'center' }}><T variant="small" color={now ? c.accent : c.muted}>{n}</T></View>
+              )}
+              <T style={{ flex: 1, fontWeight: now ? '700' : '400' }} color={st ? c.text : now ? c.text : c.muted}>
+                {st ? `${fmt(st.seconds ?? st.reps, !!st.seconds)}${st.seconds ? '' : ` ${t('reps').toLowerCase()}`}${st.load_kg ? ` · ${Number(st.load_kg)} kg` : ''}` : target}
+              </T>
+              {st?.pain ? <Ionicons name="warning" size={18} color={c.warn} /> : null}
+              {now ? <T variant="label" color={c.accent}>{t('wlNow')}</T> : null}
+            </View>
+          );
+        })}
       </Card>
+
       {rest > 0 ? (
-        <Card style={{ alignItems: 'center' }}><T variant="label">{t('rest')}</T><T variant="h1" style={{ fontSize: 48 }}>{rest}s</T><Button variant="secondary" title={t('skipRest')} onPress={() => setRest(0)} /></Card>
+        <Card style={{ alignItems: 'center' }}>
+          <T variant="label">{t('rest')}</T>
+          <T variant="h1" style={{ fontSize: 56 }}>{rest}s</T>
+          <Row style={{ alignSelf: 'stretch' }}>
+            <Button variant="secondary" title={t('addRest')} onPress={() => setRest((r) => r + 30)} style={{ flex: 1 }} />
+            <Button title={t('skipRest')} onPress={() => setRest(0)} style={{ flex: 1 }} />
+          </Row>
+        </Card>
+      ) : allSetsDone ? (
+        <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full')} />
       ) : (
-        <Card>
-          <T variant="h3">{t('set')} {Math.min(doneAfter, p.sets)}/{p.sets}</T>
-          <NumberInput testID="set-reps" label={p.timed ? t('seconds') : t('reps')} value={entry.reps ?? p.reps} onChange={(v) => setEntry({ ...entry, reps: v })} />
-          {!p.timed ? <NumberInput testID="set-load" label={t('load')} value={entry.loadKg ?? p.loadKg ?? undefined} onChange={(v) => setEntry({ ...entry, loadKg: v })} /> : null}
-          <Scale label={t('rpe')} value={entry.rpe} onChange={(v) => setEntry({ ...entry, rpe: v })} />
-          <Chips multi options={[{ value: 'pain', label: t('painDuring') }]} value={entry.pain ? ['pain'] : []} onChange={(v: string[]) => setEntry({ ...entry, pain: v.includes('pain') })} />
+        <Card style={{ gap: 14 }}>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Stepper testID="set-reps" label={p.timed ? t('seconds') : t('reps')} value={entry.reps ?? p.reps} step={p.timed ? 5 : 1} onChange={(v) => setEntry({ ...entry, reps: v })} />
+            {loaded ? <Stepper testID="set-load" label="kg" value={entry.loadKg ?? p.loadKg ?? 0} step={2.5} onChange={(v) => setEntry({ ...entry, loadKg: v })} /> : null}
+          </Row>
+          <Chips label={t('effortQ')} options={EFFORT} value={String([5, 7, 9, 10].reduce((a, b) => (Math.abs(b - entry.rpe) < Math.abs(a - entry.rpe) ? b : a)))} onChange={(v: string) => setEntry({ ...entry, rpe: Number(v) })} />
+          <Row style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <Chips multi options={[{ value: 'pain', label: t('painDuring') }]} value={entry.pain ? ['pain'] : []} onChange={(v: string[]) => setEntry({ ...entry, pain: v.includes('pain') })} />
+          </Row>
           <Chips label={t('technique')} options={[{ value: 'good', label: t('good') }, { value: 'fair', label: t('fair') }, { value: 'poor', label: t('poor') }]} value={technique} onChange={setTechnique} />
           <ErrorBox error={error} />
-          <Button testID="log-set" title={doneAfter > p.sets ? t('next') : t('logSet')} onPress={doneAfter > p.sets ? () => finishExercise('full') : logSet} loading={busy} />
+          <Button testID="log-set" icon="checkmark" title={`${t('completeSet')} ${Math.min(doneAfter, p.sets)}/${p.sets}`} onPress={logSet} loading={busy} />
+          {p.sets - logged.length > 1 ? <Button testID="done-as-planned" variant="secondary" icon="checkmark-done" title={`${t('doneAsPlanned')} (${p.sets - logged.length} ${t('wlSets')})`} onPress={doneAsPlanned} disabled={busy} /> : null}
         </Card>
       )}
+
+      <Pressable testID="toggle-howto" accessibilityRole="button" accessibilityLabel={t('howTo')} onPress={() => setShowHow((v) => !v)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+        <Ionicons name="play-circle-outline" size={24} color={c.accent} />
+        <T style={{ flex: 1, fontWeight: '600' }}>{t('howTo')}</T>
+        <Ionicons name={showHow ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
+      </Pressable>
+      {showHow && e ? (
+        <>
+          <VideoCard exercise={e} caption={e.primary.join(', ').replace(/_/g, ' ')} />
+          <Card><T variant="label">{t('instructions')}</T><Bullets items={e.technique} /><T variant="small">{t('breathing')}: {e.breathing}</T><T variant="small">{t('mistakes')}: {e.mistakes.join('; ')}</T><T variant="small" color={c.warn}>{e.safety}</T></Card>
+        </>
+      ) : null}
+
       <Row>
-        <Button variant="secondary" title={t('replace')} onPress={replace} style={{ flex: 1 }} />
-        <Button variant="secondary" title={t('skipExercise')} onPress={() => finishExercise(logged.length ? 'partial' : 'skipped')} style={{ flex: 1 }} />
+        <Button variant="ghost" icon="swap-horizontal" title={t('replace')} onPress={replace} style={{ flex: 1, paddingHorizontal: 8 }} />
+        <Button variant="ghost" icon="play-skip-forward" title={t('skipExercise')} onPress={() => finishExercise(logged.length ? 'partial' : 'skipped')} style={{ flex: 1, paddingHorizontal: 8 }} />
       </Row>
-      <Button variant="ghost" title={t('finishWorkout')} onPress={() => setConfirming(true)} />
+      <Button testID="finish-workout" variant="secondary" icon="flag-outline" title={t('finishWorkout')} onPress={() => setConfirming(true)} />
     </Screen>
   );
 }

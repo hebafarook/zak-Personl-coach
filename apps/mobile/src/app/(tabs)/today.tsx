@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { Bar, Bullets, Button, Card, ErrorBox, Loading, Pill, Row, Screen, T } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
@@ -8,7 +9,7 @@ import { programLabels } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 
 export default function Today() {
-  const { t, c, me, locale } = useSession();
+  const { t, c, me, locale, rtl } = useSession();
   const { data, error, loading, reload } = useApi<any>('/today');
   const [busy, setBusy] = useState(false);
   const [startErr, setStartErr] = useState<unknown>(null);
@@ -18,10 +19,19 @@ export default function Today() {
   const tpl = data.template;
   const r = data.readiness;
 
-  async function start(photo = false) {
+  async function start(photo = false, exerciseId?: string) {
     setBusy(true); setStartErr(null);
-    try { const w = await api('/workouts', { body: { date: data.date } }); router.push(`/workout/${w.id}${photo ? '?photo=1' : ''}`); } catch (e) { setStartErr(e); } finally { setBusy(false); }
+    try {
+      const wid = data.workout?.id ?? (await api('/workouts', { body: { date: data.date } })).id;
+      router.push(`/workout/${wid}${photo ? '?photo=1' : exerciseId ? `?ex=${exerciseId}` : ''}`);
+    } catch (e) { setStartErr(e); } finally { setBusy(false); }
   }
+  const logs: Record<string, string> = data.workout?.exercises ?? {};
+  const allItems: any[] = tpl ? tpl.sections.flatMap((s: any) => s.items) : [];
+  const doneCount = allItems.filter((i) => logs[i.exerciseId]).length;
+  const confirmedToday = data.workout?.status === 'confirmed';
+  const dose = (i: any) => `${i.sets} × ${i.timed ? (i.reps >= 120 ? `${Math.round(i.reps / 60)} min` : `${i.reps}s`) : `${i.reps}`}${i.loadKg ? ` · ${i.loadKg} kg` : ''}`;
+  const statusIcon = (st?: string) => (st === 'full' ? { name: 'checkmark-circle' as const, color: c.success } : st === 'partial' ? { name: 'ellipse-outline' as const, color: c.warn } : st === 'skipped' ? { name: 'remove-circle-outline' as const, color: c.muted } : { name: 'ellipse-outline' as const, color: c.border });
 
   return (
     <Screen>
@@ -53,19 +63,35 @@ export default function Today() {
       {data.blockedReason ? <Card style={{ borderColor: c.danger }}><T variant="h3" color={c.danger}>{t('professional')}</T><T>{data.blockedReason}</T></Card> : null}
       {tpl ? (
         <Card>
+          <T variant="label">{t('todaysPlan')}</T>
           <T variant="h2">{tpl.title}</T>
-          <T variant="small">{tpl.focus} · ~{tpl.estimatedMinutes} {t('minutesShort')} · {tpl.muscleGroups.join(', ').replace(/_/g, ' ')}</T>
+          <T variant="small">{tpl.focus} · ~{tpl.estimatedMinutes} {t('minutesShort')} · {allItems.length} {t('exercisesList').toLowerCase()}</T>
+          {data.workout ? <><Row style={{ justifyContent: 'space-between' }}><T variant="small">{doneCount}/{allItems.length} {t('wlDone')}</T>{confirmedToday ? <Pill text={t('confirmed')} color={c.success} /> : null}</Row><Bar pct={allItems.length ? (doneCount / allItems.length) * 100 : 0} color={c.success} /></> : null}
           {data.changes.length ? <><T variant="label" color={c.warn}>{t('todaysChanges')}</T><Bullets items={data.changes} /></> : null}
-          {tpl.sections.map((s: any) => (
-            <Card key={s.key} style={{ backgroundColor: c.surface2, padding: 12 }}>
-              <T variant="label">{s.title}</T>
-              {s.items.map((i: any) => <T key={i.exerciseId} variant="small" style={{ color: c.text }}>{i.exerciseId.replace(/^[a-z]+_/, '').replace(/_/g, ' ')} — {i.sets}×{i.reps}{i.timed ? 's' : ''}{i.loadKg ? ` @ ${i.loadKg} kg` : ''}</T>)}
-            </Card>
+          {!confirmedToday ? <T variant="small">{t('tapToLog')}</T> : null}
+          {tpl.sections.filter((s: any) => s.items.length).map((s: any) => (
+            <View key={s.key} style={{ gap: 2 }}>
+              <T variant="label" style={{ marginTop: 6 }}>{s.title}</T>
+              {s.items.map((i: any) => {
+                const ic = statusIcon(logs[i.exerciseId]);
+                return (
+                  <Pressable key={i.exerciseId} testID={`plan-item-${i.exerciseId}`} accessibilityRole="button" accessibilityLabel={`${i.name}, ${dose(i)}`} disabled={busy}
+                    onPress={() => (confirmedToday ? router.push(`/workout/${data.workout.id}`) : start(false, i.exerciseId))}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+                    <Ionicons name={ic.name} size={24} color={ic.color} />
+                    <View style={{ flex: 1 }}>
+                      <T style={{ fontWeight: '600' }}>{i.name}</T>
+                      <T variant="small">{dose(i)}</T>
+                    </View>
+                    <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={c.muted} />
+                  </Pressable>
+                );
+              })}
+            </View>
           ))}
           <ErrorBox error={startErr} />
-          <Button testID="start-workout" title={data.workout ? t('resumeWorkout') : t('startWorkout')} onPress={data.workout ? () => router.push(`/workout/${data.workout.id}`) : () => start()} loading={busy} disabled={data.workout?.status === 'confirmed'} />
-          {data.workout?.status !== 'confirmed' ? <Button testID="photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={data.workout ? () => router.push(`/workout/${data.workout.id}?photo=1`) : () => start(true)} disabled={busy} /> : null}
-          {data.workout?.status === 'confirmed' ? <Pill text={t('confirmed')} color={c.success} /> : null}
+          {!confirmedToday ? <Button testID="start-workout" icon="play" title={data.workout ? `${t('continueWorkout')} · ${doneCount}/${allItems.length}` : t('startWorkout')} onPress={() => start()} loading={busy} /> : <Button variant="secondary" icon="list" title={t('confirmed')} onPress={() => router.push(`/workout/${data.workout.id}`)} />}
+          {!confirmedToday ? <Button testID="photo-log" variant="secondary" icon="camera-outline" title={t('logWithCamera')} onPress={() => start(true)} disabled={busy} /> : null}
         </Card>
       ) : !data.blockedReason ? <Card><T variant="h2">{t('restDay')}</T><T variant="small">{data.recovery}</T></Card> : null}
       {data.nutrition?.calories ? (
