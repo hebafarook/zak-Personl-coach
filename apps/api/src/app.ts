@@ -430,19 +430,19 @@ export function createApp() {
     await tx(async (c) => {
       for (const e of entries) {
         const p = planned(e.exerciseId);
-        const existing = (await c.query('SELECT set_number FROM set_logs WHERE workout_id=$1 AND exercise_id=$2', [w.id, e.exerciseId])).rows.map((r) => r.set_number as number);
+        // Row i is set i+1. Hand-logged sets win; earlier photo-logged sets are replaced by this review.
+        const manual = new Set((await c.query("SELECT set_number FROM set_logs WHERE workout_id=$1 AND exercise_id=$2 AND notes IS DISTINCT FROM 'photo log'", [w.id, e.exerciseId])).rows.map((r) => r.set_number as number));
         const prev = (await c.query('SELECT technique, pain_reported FROM exercise_logs WHERE workout_id=$1 AND exercise_id=$2', [w.id, e.exerciseId])).rows[0];
-        const numbers = new Set(existing);
+        await c.query("DELETE FROM set_logs WHERE workout_id=$1 AND exercise_id=$2 AND notes='photo log'", [w.id, e.exerciseId]);
         if (e.done) {
-          const performed = e.sets.filter((s) => (s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0);
-          for (const [i, s] of performed.entries()) {
-            if (numbers.has(i + 1)) continue;
+          for (const [i, s] of e.sets.entries()) {
+            if (manual.has(i + 1) || !((s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0)) continue;
             await c.query('INSERT INTO set_logs(workout_id, exercise_id, set_number, reps, seconds, load_kg, rpe, pain, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
               [w.id, e.exerciseId, i + 1, p.timed ? 0 : s.reps ?? 0, p.timed ? s.seconds ?? s.reps ?? 0 : s.seconds ?? null, s.loadKg ?? null, e.rpe ?? null, e.pain ?? false, 'photo log']);
-            numbers.add(i + 1);
           }
         }
-        const status = numbers.size === 0 ? 'skipped' : numbers.size >= p.sets ? 'full' : 'partial';
+        const logged = (await c.query('SELECT count(*)::int AS n FROM set_logs WHERE workout_id=$1 AND exercise_id=$2', [w.id, e.exerciseId])).rows[0].n as number;
+        const status = logged === 0 ? 'skipped' : logged >= p.sets ? 'full' : 'partial';
         await c.query(`INSERT INTO exercise_logs(workout_id, exercise_id, status, technique, pain_reported) VALUES ($1,$2,$3,$4,$5)
           ON CONFLICT (workout_id, exercise_id) DO UPDATE SET status=EXCLUDED.status, technique=EXCLUDED.technique, pain_reported=EXCLUDED.pain_reported`,
           [w.id, e.exerciseId, status, prev?.technique ?? null, !!prev?.pain_reported || !!e.pain]);

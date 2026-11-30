@@ -155,6 +155,11 @@ describe('ZAK API end-to-end', () => {
     expect(aLog.technique).toBe('poor');
     expect(aLog.status).toBe(a.sets <= 2 ? 'full' : 'partial');
     expect(wd.exercises.find((x: any) => x.exercise_id === b.exerciseId).status).toBe('skipped');
+    await request(app).put(`/workouts/${w.body.id}/photo-log`).set(auth()).send({ entries: [
+      { exerciseId: a.exerciseId, done: true, rpe: 8, sets: [{ reps: 0 }, { reps: 12, loadKg: 22 }, { reps: 0 }, { reps: 9 }] },
+    ] });
+    const wd2 = (await request(app).get(`/workouts/${w.body.id}`).set(auth())).body;
+    expect(wd2.sets.filter((s: any) => s.exercise_id === a.exerciseId).map((s: any) => [s.set_number, s.reps])).toEqual([[1, 3], [2, 12], [4, 9]]);
     for (let i = 0; i < 3; i++) expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(201);
     expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(429);
   });
