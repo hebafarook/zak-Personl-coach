@@ -68,7 +68,8 @@ export default function Workout() {
   // Photo reviews can leave gaps (e.g. only set 2 saved), so pick the first unused set number rather than count + 1.
   const usedSets = new Set(logged.map((s: any) => s.set_number));
   // Ratings are kept per exercise so moving between exercises never moves or resets one.
-  const technique = (p && techniques[p.exerciseId]) || 'good';
+  const savedLog = p ? w.exercises?.find((l: any) => l.exercise_id === p.exerciseId && l.status !== 'replaced') : undefined;
+  const technique = (p && techniques[p.exerciseId]) || savedLog?.technique || 'good';
   const setTechnique = (v: string) => setTechniques((m) => ({ ...m, [p.exerciseId]: v }));
   const prev = p ? w.previous[p.exerciseId] : null;
   const loaded = !!p && !p.timed && (!!p.loadKg || !!e?.equipment?.some((q: string) => q !== 'bodyweight'));
@@ -111,11 +112,10 @@ export default function Workout() {
       if (wasNew) { if (remaining) setRest(restOverride ?? p.restSec); else await finishExercise('full'); }
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
-  // keepSaved: leaving an already-finished exercise (technique picker hidden) must not overwrite its saved rating or pain report.
-  async function finishExercise(status: 'full' | 'partial' | 'skipped', keepSaved = false) {
-    const saved = keepSaved ? w.exercises?.find((l: any) => l.exercise_id === p.exerciseId && l.status !== 'replaced') : undefined;
-    const tech = saved?.technique ?? technique;
-    const pain = logged.some((s: any) => s.pain) || entry.pain || !!saved?.pain_reported;
+  // Re-finishing an exercise (Next on a done exercise, or an added set) keeps its saved rating unless re-rated, and never clears its pain report.
+  async function finishExercise(status: 'full' | 'partial' | 'skipped') {
+    const tech = technique;
+    const pain = logged.some((s: any) => s.pain) || entry.pain || !!savedLog?.pain_reported;
     await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique: tech, painReported: pain } });
     setW((x: any) => ({ ...x, exercises: [...(x.exercises ?? []).filter((l: any) => l.exercise_id !== p.exerciseId), { exercise_id: p.exerciseId, status, technique: tech, pain_reported: pain }] }));
     setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false);
@@ -376,7 +376,7 @@ export default function Workout() {
           </Row>
         </Card>
       ) : allSetsDone ? (
-        <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full', true)} />
+        <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full')} />
       ) : (
         <Card style={{ gap: 14 }}>
           <Chips label={t('effortQ')} options={EFFORT} value={String([5, 7, 9, 10].reduce((a, b) => (Math.abs(b - entry.rpe) < Math.abs(a - entry.rpe) ? b : a)))} onChange={(v: string) => setEntry({ ...entry, rpe: Number(v) })} />
