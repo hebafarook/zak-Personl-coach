@@ -19,7 +19,11 @@ export default function Assessment() {
     setError(null);
     try { const s = await api('/assessments', { method: 'POST' }); setState(s); setValues({}); } catch (e) { setError(e); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let alive = true;
+    api('/assessments', { method: 'POST' }).then((s) => { if (alive) { setState(s); setValues({}); } }, (e) => { if (alive) setError(e); });
+    return () => { alive = false; };
+  }, []);
 
   async function submit(status: 'answered' | 'skipped' | 'unable') {
     setBusy(true); setError(null);

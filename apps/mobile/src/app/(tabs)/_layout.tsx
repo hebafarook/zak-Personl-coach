@@ -5,7 +5,7 @@ import { useSession } from '../../lib/session';
 
 export default function TabLayout() {
   const { c, t } = useSession();
-  const icon = (name: any) => ({ color, size }: { color: any; size: number }) => <Ionicons name={name} color={color} size={size} />;
+  const icon = (name: any) => function TabIcon({ color, size }: { color: any; size: number }) { return <Ionicons name={name} color={color} size={size} />; };
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: c.accent, tabBarInactiveTintColor: c.muted, tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 64, paddingBottom: 8 }, tabBarLabelStyle: { fontSize: 12, fontWeight: '600' } }}>
       <Tabs.Screen name="today" options={{ title: t('today'), tabBarIcon: icon('today') }} />

@@ -1,12 +1,16 @@
 {
   "name": "zak-coach",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "build:engine": "npm run build -w @zak/engine",
     "test": "npm run test -w @zak/engine && npm run test -w @zak/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:api": "npm run dev -w @zak/api",
-    "dev:mobile": "npm run web -w @zak/mobile"
+    "dev:mobile": "npm run web -w @zak/mobile",
+    "lint": "npm run lint -w @zak/mobile"
   }
 }

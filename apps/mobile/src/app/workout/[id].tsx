@@ -28,7 +28,15 @@ export default function Workout() {
       setLib(Object.fromEntries(ex.map((e) => [e.id, e])));
     } catch (e) { setError(e); }
   }
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api(`/workouts/${id}`), api<any[]>('/exercises')]).then(([data, ex]) => {
+      if (!alive) return;
+      setW(data);
+      setLib(Object.fromEntries(ex.map((e) => [e.id, e])));
+    }, (e) => { if (alive) setError(e); });
+    return () => { alive = false; };
+  }, [id]);
   useEffect(() => { if (rest <= 0) return; const h = setTimeout(() => setRest((r) => r - 1), 1000); return () => clearTimeout(h); }, [rest]);
 
   const items = useMemo(() => (w ? w.plan.sections.flatMap((s: any) => s.items.map((i: any) => ({ ...i, section: s.title }))) : []), [w]);

@@ -46,6 +46,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
       setReady(true);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
   useEffect(() => {

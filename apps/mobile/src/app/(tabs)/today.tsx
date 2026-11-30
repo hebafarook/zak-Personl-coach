@@ -17,7 +17,6 @@ export default function Today() {
   if (!data.program && !data.phase) return <Screen><T variant="h2">{t('startAssessment')}</T><Button title={t('startAssessment')} onPress={() => router.push('/assessment')} /></Screen>;
   const tpl = data.template;
   const r = data.readiness;
-  const items = tpl ? tpl.sections.flatMap((s: any) => s.items) : [];
 
   async function start() {
     setBusy(true); setStartErr(null);
