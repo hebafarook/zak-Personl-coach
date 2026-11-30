@@ -1,18 +1,24 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { View } from 'react-native';
+import { Pressable } from 'react-native';
 import { useSession } from '../lib/session';
 import { openVideo, type HasVideo } from '../lib/video';
-import { Card, T } from './ui';
+import { ExerciseDemo } from './ExerciseDemo';
+import { T } from './ui';
 
-export function VideoCard({ exercise, height = 140, caption }: { exercise: HasVideo; height?: number; caption?: string }) {
+/** In-app animated demo, plus a link to a licensed video when one has been uploaded. */
+export function VideoCard({ exercise, height = 160, caption }: { exercise: HasVideo & { id: string; category?: string }; height?: number; caption?: string }) {
   const { t, c } = useSession();
   return (
-    <Card onPress={() => { openVideo(exercise).catch(() => {}); }} accessibilityLabel={`${t('watchHow')}: ${exercise.name}`} style={{ height, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
-      <View testID="watch-video" style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
-      </View>
-      <T variant="h3">{t('watchHow')}</T>
-      <T variant="small" color={c.muted}>{exercise.videoUrl ? t('watchLicensed') : t('watchSearch')}{caption ? ` · ${caption}` : ''}</T>
-    </Card>
+    <>
+      <ExerciseDemo exercise={exercise} height={height} />
+      {caption ? <T variant="small" color={c.muted}>{caption}</T> : null}
+      {exercise.videoUrl ? (
+        <Pressable testID="watch-video" accessibilityRole="button" accessibilityLabel={`${t('watchLicensed')}: ${exercise.name}`} onPress={() => { openVideo(exercise)?.catch(() => {}); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Ionicons name="videocam-outline" size={18} color={c.accent} />
+          <T variant="small" color={c.accent}>{t('watchLicensed')}</T>
+        </Pressable>
+      ) : null}
+    </>
   );
 }

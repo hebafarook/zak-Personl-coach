@@ -8,7 +8,6 @@ import { Bar, Bullets, Button, Card, Chips, ErrorBox, IconButton, Loading, Numbe
 import { VideoCard } from '../../components/VideoCard';
 import { api, newKey } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { openVideo } from '../../lib/video';
 
 export default function Workout() {
   const { id, photo, ex } = useLocalSearchParams<{ id: string; photo?: string; ex?: string }>();
@@ -157,7 +156,7 @@ export default function Workout() {
       } else if (a.type === 'skip') await finishExercise(logged.length ? 'partial' : 'skipped');
       else if (a.type === 'next') await finishExercise(logged.length >= p.sets ? 'full' : 'partial');
       else if (a.type === 'stop') setConfirming(true);
-      else if (a.type === 'video' && e) await openVideo(e);
+      else if (a.type === 'video' && e) setShowHow(true);
     } catch (err) { setError(err); }
   }
   async function confirm() {

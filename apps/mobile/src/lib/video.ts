@@ -1,12 +1,11 @@
 import * as Linking from 'expo-linking';
 
-export interface HasVideo { name: string; videoUrl: string | null }
-
-/** Licensed/original media when uploaded; otherwise a YouTube search for a demonstration. */
-export function videoLink(e: HasVideo): string {
-  return e.videoUrl ?? `https://www.youtube.com/results?search_query=${encodeURIComponent(`${e.name} exercise proper form`)}`;
+export interface HasVideo {
+  name: string;
+  videoUrl: string | null;
 }
 
+/** Opens a licensed or original uploaded video; exercises without one use the in-app animated demo. */
 export function openVideo(e: HasVideo) {
-  return Linking.openURL(videoLink(e));
+  return e.videoUrl ? Linking.openURL(e.videoUrl) : undefined;
 }
