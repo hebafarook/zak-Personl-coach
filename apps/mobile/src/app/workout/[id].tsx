@@ -130,7 +130,10 @@ export default function Workout() {
   }
   async function confirm() {
     setBusy(true); setError(null);
-    try { setResult(await api(`/workouts/${id}/confirm`, { body: { idempotencyKey: confirmKey } })); } catch (err) { setError(err); } finally { setBusy(false); }
+    try {
+      // Finishing early mid-exercise: save the on-screen technique and pain for the partly logged exercise first.
+      if (p && logged.length && !statusOf(p.exerciseId)) await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status: logged.length >= p.sets ? 'full' : 'partial', technique, painReported: logged.some((s: any) => s.pain) || entry.pain } });
+      setResult(await api(`/workouts/${id}/confirm`, { body: { idempotencyKey: confirmKey } })); } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
   async function capture(source: 'camera' | 'library') {
