@@ -90,7 +90,10 @@ export default function Workout() {
   const rowValid = (n: number) => num(cell(n, 'reps')) !== null && (!loaded || cell(n, 'kg').trim() === '' || num(cell(n, 'kg')) !== null);
   const setBody = (n: number, pain: boolean) => {
     const r = num(cell(n, 'reps')) ?? 0;
-    return { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : Math.round(r), seconds: p.timed ? Math.round(r) : undefined, loadKg: loaded ? num(cell(n, 'kg')) : null, rpe: entry.rpe, rir: entry.rir, pain };
+    // Correcting reps/kg on a saved set keeps its recorded effort and pain.
+    const st = logged.find((x: any) => x.set_number === n);
+    return { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : Math.round(r), seconds: p.timed ? Math.round(r) : undefined, loadKg: loaded ? num(cell(n, 'kg')) : null,
+      rpe: st?.rpe != null ? Number(st.rpe) : entry.rpe, rir: st ? st.rir ?? undefined : entry.rir, pain: !!st?.pain || pain };
   };
   const merge = (saved: any[]) => setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !saved.some((s) => s.exercise_id === y.exercise_id && s.set_number === y.set_number)), ...saved] }));
 
