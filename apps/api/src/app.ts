@@ -350,8 +350,8 @@ export function createApp() {
     const { data: profile } = await loadProfile(uid(req));
     const date = isoDate.optional().parse(req.body?.date) ?? todayIso(profile.timeZone);
     const existing = await one('SELECT * FROM workouts WHERE user_id=$1 AND date=$2', [uid(req), date]);
-    if (existing) return res.json(existing);
     const t = await todayPayload(uid(req), date);
+    if (existing && (existing.status === 'confirmed' || !t.blockedReason)) return res.json(existing);
     if (!t.template) throw new HttpError(409, t.blockedReason ? 'not_cleared_today' : 'no_workout_today', t.blockedReason);
     const pv = await activeProgram(uid(req));
     const w = await one(`INSERT INTO workouts(user_id, date, program_version, template_key, plan, changes) VALUES ($1,$2,$3,$4,$5,$6)
@@ -367,6 +367,10 @@ export function createApp() {
 
   app.get('/workouts/:id', wrap(async (req, res) => {
     const w = await ownWorkout(req);
+    if (w.status !== 'confirmed') {
+      const ci = await one<{ result: ReturnType<typeof evaluateReadiness> }>('SELECT result FROM checkins WHERE user_id=$1 AND date=$2', [uid(req), w.date]);
+      if (ci && ['rest', 'professional_evaluation'].includes(ci.result.decision)) throw new HttpError(409, 'not_cleared_today', ci.result.reasons.join(' '));
+    }
     const sets = await q('SELECT * FROM set_logs WHERE workout_id=$1 ORDER BY exercise_id, set_number', [w.id]);
     const exercises = await q('SELECT * FROM exercise_logs WHERE workout_id=$1', [w.id]);
     const ids: string[] = w.plan.sections.flatMap((s: any) => s.items.map((i: any) => i.exerciseId));
