@@ -17,7 +17,7 @@ export default function Workout() {
   const [lib, setLib] = useState<Record<string, any>>({});
   const [idx, setIdx] = useState(0);
   const [entry, setEntry] = useState<any>({ rpe: 7, pain: false });
-  const [technique, setTechnique] = useState<string>('good');
+  const [techniques, setTechniques] = useState<Record<string, string>>({});
   const [rest, setRest] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -68,6 +68,9 @@ export default function Workout() {
   let nextSet = 1;
   while (usedSets.has(nextSet)) nextSet++;
   const doneAfter = logged.length + 1;
+  // Ratings are kept per exercise so moving between exercises never moves or resets one.
+  const technique = (p && techniques[p.exerciseId]) || 'good';
+  const setTechnique = (v: string) => setTechniques((m) => ({ ...m, [p.exerciseId]: v }));
   const prev = p ? w.previous[p.exerciseId] : null;
 
   async function logSet() {
@@ -87,7 +90,7 @@ export default function Workout() {
     const pain = logged.some((s: any) => s.pain) || entry.pain || !!saved?.pain_reported;
     await api(`/workouts/${id}/exercises/${p.exerciseId}`, { method: 'PUT', body: { status, technique: tech, painReported: pain } });
     setW((x: any) => ({ ...x, exercises: [...(x.exercises ?? []).filter((l: any) => l.exercise_id !== p.exerciseId), { exercise_id: p.exerciseId, status, technique: tech, pain_reported: pain }] }));
-    setTechnique('good'); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false);
+    setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false);
     const open = (k: number) => k !== idx && !statusOf(items[k].exerciseId);
     const after = items.findIndex((_: any, k: number) => k > idx && open(k));
     const any = after >= 0 ? after : items.findIndex((_: any, k: number) => open(k));
@@ -288,7 +291,7 @@ export default function Workout() {
           {items.map((i: any, k: number) => {
             const ic = icon(statusOf(i.exerciseId));
             return (
-              <Pressable key={i.exerciseId} accessibilityRole="button" accessibilityLabel={lib[i.exerciseId]?.name ?? i.exerciseId} onPress={() => { setIdx(k); setShowList(false); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setTechnique('good'); setShowHow(false); }}
+              <Pressable key={i.exerciseId} accessibilityRole="button" accessibilityLabel={lib[i.exerciseId]?.name ?? i.exerciseId} onPress={() => { setIdx(k); setShowList(false); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setShowHow(false); }}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, backgroundColor: k === idx ? c.surface2 : 'transparent' }}>
                 <Ionicons name={ic.name} size={20} color={ic.color} />
                 <T style={{ flex: 1, fontWeight: k === idx ? '700' : '400' }}>{lib[i.exerciseId]?.name ?? i.exerciseId}</T>
