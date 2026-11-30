@@ -288,7 +288,7 @@ export default function Workout() {
           {items.map((i: any, k: number) => {
             const ic = icon(statusOf(i.exerciseId));
             return (
-              <Pressable key={i.exerciseId} accessibilityRole="button" accessibilityLabel={lib[i.exerciseId]?.name ?? i.exerciseId} onPress={() => { setIdx(k); setShowList(false); setRest(0); setEntry({ rpe: 7, pain: false }); }}
+              <Pressable key={i.exerciseId} accessibilityRole="button" accessibilityLabel={lib[i.exerciseId]?.name ?? i.exerciseId} onPress={() => { setIdx(k); setShowList(false); setRest(0); setRestOverride(null); setEntry({ rpe: 7, pain: false }); setTechnique('good'); setShowHow(false); }}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, backgroundColor: k === idx ? c.surface2 : 'transparent' }}>
                 <Ionicons name={ic.name} size={20} color={ic.color} />
                 <T style={{ flex: 1, fontWeight: k === idx ? '700' : '400' }}>{lib[i.exerciseId]?.name ?? i.exerciseId}</T>
