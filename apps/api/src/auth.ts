@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
 
-const SECRET = process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret');
+// Outside production, an unset JWT_SECRET falls back to a random per-process key (tokens reset on restart).
+const SECRET = process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : randomBytes(32).toString('hex'));
 if (!SECRET) throw new Error('JWT_SECRET must be set in production');
 
 export interface AuthUser { id: string; email: string; role: 'member' | 'trainer' | 'admin' }
