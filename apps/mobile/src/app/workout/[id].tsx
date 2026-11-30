@@ -101,15 +101,11 @@ export default function Workout() {
     if (!review) return;
     setBusy(true); setError(null);
     try {
-      for (const e of review) {
-        const plan = items.find((i: any) => i.exerciseId === e.exerciseId);
-        if (e.done) {
-          for (const [n, st] of e.sets.entries()) {
-            await api(`/workouts/${id}/sets`, { method: 'PUT', body: { exerciseId: e.exerciseId, setNumber: n + 1, reps: Math.round(st.reps ?? 0), seconds: st.seconds !== undefined ? Math.round(st.seconds) : undefined, loadKg: st.loadKg ?? null, notes: 'photo log' } });
-          }
-        }
-        await api(`/workouts/${id}/exercises/${e.exerciseId}`, { method: 'PUT', body: { status: !e.done ? 'skipped' : plan && e.sets.length < plan.sets ? 'partial' : 'full' } });
-      }
+      const entries = review.map((e) => ({
+        exerciseId: e.exerciseId, done: e.done, rpe: e.rpe, pain: e.pain,
+        sets: e.sets.map((st: any) => ({ reps: st.reps !== undefined ? Math.round(st.reps) : undefined, seconds: st.seconds !== undefined ? Math.round(st.seconds) : undefined, loadKg: st.loadKg ?? null })),
+      }));
+      await api(`/workouts/${id}/photo-log`, { method: 'PUT', body: { entries } });
       setW(await api(`/workouts/${id}`));
       setReview(null); setReading(null); setPhotoMode(false); setConfirming(true);
     } catch (err) { setError(err); } finally { setBusy(false); }
@@ -131,6 +127,7 @@ export default function Workout() {
       <Image source={{ uri: reading.uri }} style={{ width: '100%', height: 200, borderRadius: 16 }} resizeMode="cover" accessibilityLabel={t('photoTitle')} />
       <Row><Pill text={`${t('photoConfidence')}: ${reading.confidence}`} color={reading.confidence === 'high' ? c.success : c.warn} /></Row>
       {reading.notes.map((n: string, i: number) => <T key={i} variant="small" color={c.warn}>{n}</T>)}
+      <T variant="small">{t('photoPartialHint')}</T>
       {review.map((e, ei) => {
         const timed = items.find((i: any) => i.exerciseId === e.exerciseId)?.timed;
         return (
@@ -146,6 +143,12 @@ export default function Workout() {
                 {!timed ? <View style={{ flex: 1 }}><NumberInput label={t('load')} value={st.loadKg ?? undefined} onChange={(v) => editSet(ei, si, { loadKg: v ?? null })} /></View> : null}
               </Row>
             )) : null}
+            {e.done ? (
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Chips options={[{ value: '6', label: t('effortEasy') }, { value: '8', label: t('effortHard') }, { value: '10', label: t('effortMax') }]} value={e.rpe ? String(e.rpe) : ''} onChange={(v: string) => setReview((r) => r!.map((x, i) => (i === ei ? { ...x, rpe: Number(v) } : x)))} />
+                <Chips multi options={[{ value: 'pain', label: t('hadPain') }]} value={e.pain ? ['pain'] : []} onChange={(v: string[]) => setReview((r) => r!.map((x, i) => (i === ei ? { ...x, pain: v.includes('pain') } : x)))} />
+              </Row>
+            ) : null}
           </Card>
         );
       })}

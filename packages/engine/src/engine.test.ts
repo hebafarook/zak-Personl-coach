@@ -234,6 +234,7 @@ describe('adaptive engine', () => {
     expect(evaluateExercise({ exerciseId: 'res_leg_press', prescribed, sets: sets(12, 6), status: 'full', technique: 'poor' }, {}).next.loadKg).toBeLessThanOrEqual(80);
     expect(evaluateExercise({ exerciseId: 'res_leg_press', prescribed, sets: sets(12, 6), status: 'full' }, { readinessScore: 30 }).adjustment.type).toBe('maintain');
     expect(evaluateExercise({ exerciseId: 'res_leg_press', prescribed, sets: sets(12, 6), status: 'full', replacedWith: 'res_goblet_squat' }, {}).adjustment.type).toBe('maintain');
+    expect(evaluateExercise({ exerciseId: 'res_leg_press', prescribed, sets: sets(12, 6).map(({ rpe: _r, ...s }) => s), status: 'full' }, {}).adjustment.type).toBe('maintain');
     expect(evaluateExercise({ exerciseId: 'res_leg_press', prescribed, sets: [], status: 'full', replacedWith: 'res_goblet_squat', painReported: true }, {}).adjustment.type).not.toBe('maintain');
   });
   it('reduces load after missed reps and every adjustment has a reason', () => {

@@ -139,6 +139,22 @@ describe('ZAK API end-to-end', () => {
     const list = await request(app).get(`/workouts/${w.body.id}/photos`).set(auth());
     expect(list.body[0].mime_type).toBe('image/png');
     expect(list.body[0].image).toBeUndefined();
+    const [a, b] = w.body.plan.sections.find((s: any) => s.key === 'resistance').items;
+    await request(app).put(`/workouts/${w.body.id}/sets`).set(auth()).send({ exerciseId: a.exerciseId, setNumber: 1, reps: 3, loadKg: 40, rpe: 9 });
+    await request(app).put(`/workouts/${w.body.id}/exercises/${a.exerciseId}`).set(auth()).send({ status: 'partial', technique: 'poor' });
+    expect((await request(app).put(`/workouts/${w.body.id}/photo-log`).set(auth()).send({ entries: [{ exerciseId: 'nope', done: true, sets: [] }] })).status).toBe(422);
+    const pl = await request(app).put(`/workouts/${w.body.id}/photo-log`).set(auth()).send({ entries: [
+      { exerciseId: a.exerciseId, done: true, rpe: 8, sets: [{ reps: 10, loadKg: 20 }, { reps: 10, loadKg: 20 }, { reps: 0 }] },
+      { exerciseId: b.exerciseId, done: false, sets: [{ reps: 10 }] },
+    ] });
+    expect(pl.status).toBe(200);
+    const wd = (await request(app).get(`/workouts/${w.body.id}`).set(auth())).body;
+    const aSets = wd.sets.filter((s: any) => s.exercise_id === a.exerciseId);
+    expect(aSets.map((s: any) => s.reps)).toEqual([3, 10]);
+    const aLog = wd.exercises.find((x: any) => x.exercise_id === a.exerciseId);
+    expect(aLog.technique).toBe('poor');
+    expect(aLog.status).toBe(a.sets <= 2 ? 'full' : 'partial');
+    expect(wd.exercises.find((x: any) => x.exercise_id === b.exerciseId).status).toBe('skipped');
     for (let i = 0; i < 3; i++) expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(201);
     expect((await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' })).status).toBe(429);
   });

@@ -90,7 +90,10 @@ export function evaluateExercise(log: ExerciseLog, ctx: { readinessScore?: numbe
     const next = { ...p, sets: Math.max(1, p.sets - 1) };
     return { next, adjustment: { ...base, type: 'reduce_volume', to: describe(next), reason: `${e.name} was very challenging. Reducing one set while you build capacity.` } };
   }
-  if (hitAll && (easy || avgRpe === undefined)) {
+  if (hitAll && avgRpe === undefined && minRir === undefined) {
+    return { next: p, adjustment: { ...base, type: 'maintain', to: describe(p), reason: `No effort rating was logged for ${e.name}, so it stays the same instead of progressing.` } };
+  }
+  if (hitAll && easy) {
     const actualLoad = Math.max(...done.map((s) => s.loadKg ?? 0), p.loadKg ?? 0);
     if (p.timed) {
       const next = { ...p, reps: Math.min(p.repRange[1], p.reps + 10) };

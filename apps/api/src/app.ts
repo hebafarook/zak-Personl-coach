@@ -411,6 +411,41 @@ export function createApp() {
       [uid(req), w.id, mimeType, image, reading.provider, reading]);
     res.status(201).json({ photoId: row!.id, createdAt: row!.created_at, ...reading });
   }));
+  // Saves a reviewed photo reading in one transaction. Sets already logged by hand are kept; rows with no reps/seconds are not performed.
+  const PhotoLogSchema = z.object({ entries: z.array(z.object({
+    exerciseId: z.string(), done: z.boolean(), rpe: z.number().min(1).max(10).optional(), pain: z.boolean().optional(),
+    sets: z.array(z.object({ reps: z.number().int().min(0).max(500).optional(), seconds: z.number().int().min(0).max(36000).optional(), loadKg: z.number().min(0).max(1000).nullable().optional() })).max(20),
+  })).max(60) });
+  app.put('/workouts/:id/photo-log', wrap(async (req, res) => {
+    const w = await ownWorkout(req);
+    if (w.status === 'confirmed') throw new HttpError(409, 'already_confirmed');
+    const { entries } = PhotoLogSchema.parse(req.body);
+    const items: any[] = w.plan.sections.flatMap((s: any) => s.items);
+    const planned = (id: string) => items.find((i) => i.exerciseId === id);
+    if (entries.some((e) => !planned(e.exerciseId))) throw new HttpError(422, 'unknown_exercise');
+    await tx(async (c) => {
+      for (const e of entries) {
+        const p = planned(e.exerciseId);
+        const existing = (await c.query('SELECT set_number FROM set_logs WHERE workout_id=$1 AND exercise_id=$2', [w.id, e.exerciseId])).rows.map((r) => r.set_number as number);
+        const prev = (await c.query('SELECT technique, pain_reported FROM exercise_logs WHERE workout_id=$1 AND exercise_id=$2', [w.id, e.exerciseId])).rows[0];
+        const numbers = new Set(existing);
+        if (e.done) {
+          const performed = e.sets.filter((s) => (s.reps ?? 0) > 0 || (s.seconds ?? 0) > 0);
+          for (const [i, s] of performed.entries()) {
+            if (numbers.has(i + 1)) continue;
+            await c.query('INSERT INTO set_logs(workout_id, exercise_id, set_number, reps, seconds, load_kg, rpe, pain, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+              [w.id, e.exerciseId, i + 1, p.timed ? 0 : s.reps ?? 0, p.timed ? s.seconds ?? s.reps ?? 0 : s.seconds ?? null, s.loadKg ?? null, e.rpe ?? null, e.pain ?? false, 'photo log']);
+            numbers.add(i + 1);
+          }
+        }
+        const status = numbers.size === 0 ? 'skipped' : numbers.size >= p.sets ? 'full' : 'partial';
+        await c.query(`INSERT INTO exercise_logs(workout_id, exercise_id, status, technique, pain_reported) VALUES ($1,$2,$3,$4,$5)
+          ON CONFLICT (workout_id, exercise_id) DO UPDATE SET status=EXCLUDED.status, technique=EXCLUDED.technique, pain_reported=EXCLUDED.pain_reported`,
+          [w.id, e.exerciseId, status, prev?.technique ?? null, !!prev?.pain_reported || !!e.pain]);
+      }
+    });
+    res.json({ ok: true });
+  }));
   app.get('/workouts/:id/photos', wrap(async (req, res) => {
     const w = await ownWorkout(req);
     res.json(await q('SELECT id, mime_type, provider, extracted, created_at FROM workout_photos WHERE workout_id=$1 ORDER BY created_at DESC', [w.id]));
