@@ -57,8 +57,9 @@ export function Stepper({ label, value, step, onChange, testID, unit }: { label:
   const { c } = useSession();
   const [txt, setTxt] = useState(String(value));
   const [prev, setPrev] = useState(value);
-  if (value !== prev) { setPrev(value); if (parseFloat(txt.replace(',', '.')) !== value) setTxt(String(value)); }
-  const bump = (d: number) => onChange(Math.max(0, Math.round((value + d) * 100) / 100));
+  // A blank or unreadable field reports NaN so callers can block saving instead of using the last number.
+  if (!Object.is(value, prev)) { setPrev(value); if (!Number.isNaN(value) && parseFloat(txt.replace(',', '.')) !== value) setTxt(String(value)); }
+  const bump = (d: number) => onChange(Math.max(0, Math.round(((Number.isNaN(value) ? 0 : value) + d) * 100) / 100));
   const side = (d: number) => (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${d > 0 ? '+' : '-'}${step}`} onPress={() => bump(d)}
       style={({ pressed }) => ({ width: 48, height: 52, borderRadius: radius.md, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
@@ -71,7 +72,7 @@ export function Stepper({ label, value, step, onChange, testID, unit }: { label:
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {side(-step)}
         <TextInput testID={testID} accessibilityLabel={label} keyboardType="decimal-pad" value={txt} selectTextOnFocus
-          onChangeText={(s) => { setTxt(s); const n = parseFloat(s.replace(',', '.')); if (!Number.isNaN(n)) onChange(n); }}
+          onChangeText={(s) => { setTxt(s); onChange(parseFloat(s.replace(',', '.'))); }}
           style={{ flex: 1, minWidth: 44, height: 52, textAlign: 'center', fontSize: 24, fontWeight: '800', color: c.text, borderRadius: radius.md, backgroundColor: c.bg }} />
         {side(step)}
       </View>

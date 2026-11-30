@@ -260,6 +260,7 @@ export default function Workout() {
   const target = `${fmt(p.reps, !!p.timed)}${p.timed ? '' : ` ${t('reps').toLowerCase()}`}${p.loadKg ? ` · ${p.loadKg} kg` : ''}`;
   const rows = Array.from({ length: Math.max(p.sets, logged.length) }, (_, k) => k + 1);
   const allSetsDone = doneAfter > p.sets;
+  const entryInvalid = Number.isNaN(entry.reps) || Number.isNaN(entry.loadKg);
   const EFFORT = [{ value: '5', label: t('effortEasy') }, { value: '7', label: t('effortGood') }, { value: '9', label: t('effortHard') }, { value: '10', label: t('wlMax') }];
   const loaded = !p.timed && (!!p.loadKg || !!e?.equipment?.some((q: string) => q !== 'bodyweight'));
   const icon = (st?: string) => (st === 'full' ? { name: 'checkmark-circle' as const, color: c.success } : st === 'partial' ? { name: 'ellipse-outline' as const, color: c.warn } : st === 'skipped' ? { name: 'remove-circle-outline' as const, color: c.muted } : { name: 'ellipse-outline' as const, color: c.border });
@@ -350,8 +351,8 @@ export default function Workout() {
           </Row>
           <Chips label={t('technique')} options={[{ value: 'good', label: t('good') }, { value: 'fair', label: t('fair') }, { value: 'poor', label: t('poor') }]} value={technique} onChange={setTechnique} />
           <ErrorBox error={error} />
-          <Button testID="log-set" icon="checkmark" title={`${t('completeSet')} ${Math.min(doneAfter, p.sets)}/${p.sets}`} onPress={logSet} loading={busy} />
-          {p.sets - logged.length > 1 ? <Button testID="done-as-planned" variant="secondary" icon="checkmark-done" title={`${t('doneAsPlanned')} (${p.sets - logged.length} ${t('wlSets')})`} onPress={doneAsPlanned} disabled={busy} /> : null}
+          <Button testID="log-set" icon="checkmark" title={`${t('completeSet')} ${Math.min(doneAfter, p.sets)}/${p.sets}`} onPress={logSet} loading={busy} disabled={entryInvalid} />
+          {p.sets - logged.length > 1 ? <Button testID="done-as-planned" variant="secondary" icon="checkmark-done" title={`${t('doneAsPlanned')} (${p.sets - logged.length} ${t('wlSets')})`} onPress={doneAsPlanned} disabled={busy || entryInvalid} /> : null}
         </Card>
       )}
 
