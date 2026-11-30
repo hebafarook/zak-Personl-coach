@@ -74,6 +74,7 @@ export interface Program {
   rationale: string[];
   correctiveFocus: string[];
   avoidAreas: PainArea[];
+  clearanceRequired?: boolean;
 }
 
 export interface ProgramInput {
@@ -373,7 +374,7 @@ export function generateProgram(input: ProgramInput): Program {
   const schedule = buildSchedule(input, layout);
   return {
     programType, phase, phaseName: PHASE_NAMES[phase], startDate: input.startDate, lengthDays: schedule.length, templates, schedule,
-    rationale, correctiveFocus, avoidAreas: [...avoid],
+    rationale, correctiveFocus, avoidAreas: [...avoid], clearanceRequired: lim.clearanceRequired,
   };
 }
 

@@ -19,7 +19,7 @@ export interface Mesocycle {
   endsWith: string;
 }
 
-export type WeekKind = 'intro' | 'build' | 'overload' | 'deload';
+export type WeekKind = 'intro' | 'build' | 'overload' | 'deload' | 'clearance';
 
 export interface Microcycle {
   week: number;
@@ -62,6 +62,7 @@ const WEEK: Record<WeekKind, { label: string; focus: string; volumePct: number; 
   intro: { label: 'Intro', focus: 'Learn the movements and find your working loads.', volumePct: 85, rpe: '5–6' },
   build: { label: 'Build', focus: 'Add reps or load when the last set feels easy.', volumePct: 100, rpe: '6–7' },
   overload: { label: 'Overload', focus: 'Hardest week of the block — push for small personal records.', volumePct: 110, rpe: '7–8' },
+  clearance: { label: 'Mobility & walking', focus: 'Low-intensity mobility and walking only until a clinician clears you for harder training.', volumePct: 100, rpe: '3–4' },
   deload: { label: 'Deload & reassess', focus: 'Lighter week to recover and re-test against your baseline.', volumePct: 70, rpe: '4–5' },
 };
 
@@ -71,7 +72,8 @@ function addDays(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function weekKind(week: number, total: number): WeekKind {
+export function weekKind(week: number, total: number, clearanceRequired = false): WeekKind {
+  if (clearanceRequired) return 'clearance';
   if (week === 1) return 'intro';
   if (total >= 4 && week === total) return 'deload';
   return week % 2 === 0 ? 'build' : 'overload';
@@ -110,7 +112,7 @@ export function periodize(program: Program, opts: { goal: GoalKey; youth: boolea
   for (let w = 0; w < firstWeeks; w++) {
     const days = program.schedule.slice(w * 7, w * 7 + 7);
     if (!days.length) break;
-    const kind = weekKind(w + 1, firstWeeks);
+    const kind = weekKind(w + 1, firstWeeks, program.clearanceRequired);
     micro.push({
       week: w + 1, startDate: days[0].date, endDate: days[days.length - 1].date, kind, ...WEEK[kind],
       sessions: days.filter((d) => d.type === 'workout').length,

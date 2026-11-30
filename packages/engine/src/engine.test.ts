@@ -164,6 +164,8 @@ describe('programming', () => {
     expect(per.micro.map((w) => w.kind)).toEqual(['intro', 'build', 'overload', 'build', 'overload', 'deload']);
     expect(per.macro[1].startDate).toBe('2027-01-10');
     expect(periodize(p, { goal: 'sports_performance', youth: true }).targetPhase).toBe(3);
+    const pending = periodize({ ...p, clearanceRequired: true }, { goal: 'muscle_gain', youth: false });
+    expect(pending.micro.every((w) => w.kind === 'clearance' && w.volumePct <= 100)).toBe(true);
   });
 
   it('counts substitute pain in phase review without adapting it or counting it as a slot', () => {
