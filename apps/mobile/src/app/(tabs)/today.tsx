@@ -18,9 +18,9 @@ export default function Today() {
   const tpl = data.template;
   const r = data.readiness;
 
-  async function start() {
+  async function start(photo = false) {
     setBusy(true); setStartErr(null);
-    try { const w = await api('/workouts', { body: { date: data.date } }); router.push(`/workout/${w.id}`); } catch (e) { setStartErr(e); } finally { setBusy(false); }
+    try { const w = await api('/workouts', { body: { date: data.date } }); router.push(`/workout/${w.id}${photo ? '?photo=1' : ''}`); } catch (e) { setStartErr(e); } finally { setBusy(false); }
   }
 
   return (
@@ -63,7 +63,8 @@ export default function Today() {
             </Card>
           ))}
           <ErrorBox error={startErr} />
-          <Button testID="start-workout" title={data.workout ? t('resumeWorkout') : t('startWorkout')} onPress={data.workout ? () => router.push(`/workout/${data.workout.id}`) : start} loading={busy} disabled={data.workout?.status === 'confirmed'} />
+          <Button testID="start-workout" title={data.workout ? t('resumeWorkout') : t('startWorkout')} onPress={data.workout ? () => router.push(`/workout/${data.workout.id}`) : () => start()} loading={busy} disabled={data.workout?.status === 'confirmed'} />
+          {data.workout?.status !== 'confirmed' ? <Button testID="photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={data.workout ? () => router.push(`/workout/${data.workout.id}?photo=1`) : () => start(true)} disabled={busy} /> : null}
           {data.workout?.status === 'confirmed' ? <Pill text={t('confirmed')} color={c.success} /> : null}
         </Card>
       ) : !data.blockedReason ? <Card><T variant="h2">{t('restDay')}</T><T variant="small">{data.recovery}</T></Card> : null}

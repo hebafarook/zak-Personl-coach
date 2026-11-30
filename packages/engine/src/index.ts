@@ -7,3 +7,4 @@ export * from './report';
 export * from './readiness';
 export * from './programming';
 export * from './adaptive';
+export * from './periodization';

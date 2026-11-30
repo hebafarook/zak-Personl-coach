@@ -115,6 +115,27 @@ describe('ZAK API end-to-end', () => {
     expect(p.body.milestones.length).toBe(5);
   });
 
+  it('returns periodization with the assessment baseline and logs a workout from a photo', async () => {
+    const pr = (await request(app).get('/program').set(auth())).body;
+    expect(pr.baseline.startingPhase).toBe(pr.program.phase);
+    expect(pr.periodization.macro[0].status).toBe('current');
+    expect(pr.periodization.micro.length).toBeGreaterThan(0);
+    const day = pr.program.schedule.filter((d: any) => d.type === 'workout').slice(-1)[0];
+    await request(app).post('/checkins').set(auth()).send({ date: day.date, sleepHours: 8, energy: 8, soreness: 2, stress: 2, feelsReady: true, pain: { present: false } });
+    const w = await request(app).post('/workouts').set(auth()).send({ date: day.date });
+    expect(w.status).toBe(201);
+    const bad = await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: 'abc', mimeType: 'image/gif' });
+    expect(bad.status).toBe(422);
+    const img = Buffer.alloc(2048, 7).toString('base64');
+    const r = await request(app).post(`/workouts/${w.body.id}/photo`).set(auth()).send({ imageBase64: img, mimeType: 'image/jpeg' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.entries.length).toBe(w.body.plan.sections.flatMap((s: any) => s.items).length);
+    expect(r.body.confidence).toBe('low');
+    const list = await request(app).get(`/workouts/${w.body.id}/photos`).set(auth());
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].image).toBeUndefined();
+  });
+
   it('persists replacements and blocks resuming a workout after a severe-pain check-in', async () => {
     const prog = (await request(app).get('/program').set(auth())).body.program;
     const day = prog.schedule.filter((d: any) => d.type === 'workout')[2];

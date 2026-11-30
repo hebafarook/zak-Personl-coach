@@ -25,7 +25,14 @@
     },
     "plugins": [
       "expo-localization",
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow ZAK COACH to use your camera to log completed workouts.",
+          "photosPermission": "Allow ZAK COACH to read workout photos you choose."
+        }
+      ]
     ],
     "scheme": "zakcoach",
     "extra": {

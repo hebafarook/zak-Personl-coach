@@ -1,12 +1,13 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Bullets, Button, Card, Chips, ErrorBox, Loading, NumberInput, Pill, Row, Scale, Screen, T } from '../../components/ui';
 import { api, newKey } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
 export default function Workout() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, photo } = useLocalSearchParams<{ id: string; photo?: string }>();
   const { t, c } = useSession();
   const [w, setW] = useState<any>(null);
   const [lib, setLib] = useState<Record<string, any>>({});
@@ -19,6 +20,9 @@ export default function Workout() {
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [confirmKey] = useState(newKey);
+  const [photoMode, setPhotoMode] = useState(photo === '1');
+  const [reading, setReading] = useState<any>(null);
+  const [review, setReview] = useState<any[] | null>(null);
 
   async function load() {
     try {
@@ -76,12 +80,91 @@ export default function Workout() {
     try { setResult(await api(`/workouts/${id}/confirm`, { body: { idempotencyKey: confirmKey } })); } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
+  async function capture(source: 'camera' | 'library') {
+    setError(null);
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) throw new Error('camera_permission_denied');
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5, base64: true };
+      const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (r.canceled || !r.assets?.[0]?.base64) return;
+      const a = r.assets[0];
+      setBusy(true);
+      const out = await api(`/workouts/${id}/photo`, { body: { imageBase64: a.base64, mimeType: a.mimeType && ['image/png', 'image/webp', 'image/heic'].includes(a.mimeType) ? a.mimeType : 'image/jpeg' } });
+      setReading({ ...out, uri: a.uri });
+      setReview(out.entries.map((e: any) => ({ ...e, done: true })));
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  }
+  async function saveReview() {
+    if (!review) return;
+    setBusy(true); setError(null);
+    try {
+      for (const e of review) {
+        const plan = items.find((i: any) => i.exerciseId === e.exerciseId);
+        if (e.done) {
+          for (const [n, st] of e.sets.entries()) {
+            await api(`/workouts/${id}/sets`, { method: 'PUT', body: { exerciseId: e.exerciseId, setNumber: n + 1, reps: Math.round(st.reps ?? 0), seconds: st.seconds !== undefined ? Math.round(st.seconds) : undefined, loadKg: st.loadKg ?? null, notes: 'photo log' } });
+          }
+        }
+        await api(`/workouts/${id}/exercises/${e.exerciseId}`, { method: 'PUT', body: { status: !e.done ? 'skipped' : plan && e.sets.length < plan.sets ? 'partial' : 'full' } });
+      }
+      setW(await api(`/workouts/${id}`));
+      setReview(null); setReading(null); setPhotoMode(false); setConfirming(true);
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  }
+  const editSet = (ei: number, si: number, patch: any) => setReview((r) => r!.map((e, i) => (i === ei ? { ...e, sets: e.sets.map((s: any, j: number) => (j === si ? { ...s, ...patch } : s)) } : e)));
+
   if (result) return (
     <Screen>
       <T variant="h1">{t('confirmed')}</T>
       <Card><T variant="h3">{result.setsLogged} sets · {result.volumeKg} kg · {result.exercisesFull}/{result.exercisesTotal}</T></Card>
       <Card><T variant="h3">{t('whatChanged')}</T><Bullets items={result.adjustments.map((a: any) => a.reason)} /></Card>
       <Button title={t('continue')} onPress={() => router.replace('/today')} />
+    </Screen>
+  );
+
+  if (review && reading) return (
+    <Screen>
+      <T variant="h1">{t('photoReview')}</T>
+      <Image source={{ uri: reading.uri }} style={{ width: '100%', height: 200, borderRadius: 16 }} resizeMode="cover" accessibilityLabel={t('photoTitle')} />
+      <Row><Pill text={`${t('photoConfidence')}: ${reading.confidence}`} color={reading.confidence === 'high' ? c.success : c.warn} /></Row>
+      {reading.notes.map((n: string, i: number) => <T key={i} variant="small" color={c.warn}>{n}</T>)}
+      {review.map((e, ei) => {
+        const timed = items.find((i: any) => i.exerciseId === e.exerciseId)?.timed;
+        return (
+          <Card key={e.exerciseId} style={{ padding: 12, opacity: e.done ? 1 : 0.6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T variant="h3" style={{ flex: 1 }}>{lib[e.exerciseId]?.name ?? e.exerciseId}</T>
+              <Chips multi options={[{ value: 'done', label: t('didExercise') }]} value={e.done ? ['done'] : []} onChange={(v: string[]) => setReview((r) => r!.map((x, i) => (i === ei ? { ...x, done: v.includes('done') } : x)))} />
+            </Row>
+            {e.done ? e.sets.map((st: any, si: number) => (
+              <Row key={si} style={{ alignItems: 'flex-end' }}>
+                <T variant="small" style={{ width: 44 }}>{t('set')} {si + 1}</T>
+                <View style={{ flex: 1 }}><NumberInput label={timed ? t('seconds') : t('reps')} value={timed ? st.seconds : st.reps} onChange={(v) => editSet(ei, si, timed ? { seconds: v ?? 0 } : { reps: v ?? 0 })} /></View>
+                {!timed ? <View style={{ flex: 1 }}><NumberInput label={t('load')} value={st.loadKg ?? undefined} onChange={(v) => editSet(ei, si, { loadKg: v ?? null })} /></View> : null}
+              </Row>
+            )) : null}
+          </Card>
+        );
+      })}
+      <ErrorBox error={error} />
+      <Button testID="save-photo-log" title={t('saveToLog')} onPress={saveReview} loading={busy} />
+      <Button variant="secondary" title={t('back')} onPress={() => { setReview(null); setReading(null); }} />
+    </Screen>
+  );
+
+  if (photoMode && w.status !== 'confirmed') return (
+    <Screen>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T variant="h1">{t('photoTitle')}</T>
+        <Button variant="ghost" title="✕" onPress={() => setPhotoMode(false)} style={{ minHeight: 40 }} />
+      </Row>
+      <T>{t('photoHint')}</T>
+      <ErrorBox error={error} />
+      <Button testID="photo-camera" title={`📷 ${t('logWithCamera')}`} onPress={() => capture('camera')} loading={busy} />
+      <Button testID="photo-library" variant="secondary" title={t('choosePhoto')} onPress={() => capture('library')} disabled={busy} />
     </Screen>
   );
 
@@ -105,6 +188,7 @@ export default function Workout() {
         <T variant="label">{p.section} · {idx + 1}/{items.length}</T>
         <Button variant="ghost" title="✕" onPress={() => router.back()} style={{ minHeight: 40 }} />
       </Row>
+      <Button testID="open-photo-log" variant="secondary" title={`📷 ${t('logWithCamera')}`} onPress={() => setPhotoMode(true)} style={{ minHeight: 44 }} />
       <T variant="h1" accessibilityRole="header">{e?.name ?? p.exerciseId}</T>
       <View style={{ height: 180, borderRadius: 16, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
         <T variant="small">{e?.videoUrl ? '▶' : t('videoUnavailable')}</T>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  adaptTemplateForToday,
+  adaptTemplateForToday, periodize,
   adaptAfterSession, applicableItems, buildContext, buildReport, evaluateExercise, evaluateReadiness, generateProgram,
   getExercise, ITEM_BY_ID, navyBodyFat, recordAnswer, rescheduleMissed, reviewPhase, rockportVo2, sessionState, EXERCISES,
   type AssessmentResult, type Goals, type Profile,
@@ -150,6 +150,20 @@ describe('programming', () => {
     expect(p.phase).toBe(1);
     const warm = p.templates[0].sections.find((s) => s.key === 'warmup')!.items[0];
     expect(warm.timed && warm.reps).toBe(300);
+  });
+
+  it('periodizes a program into macro blocks from the assessment phase and weekly microcycles', () => {
+    const { results, ctx } = answerAll(adult, 'transformation_40');
+    const p = generateProgram({ profile: adult, goals, programType: 'transformation_40', report: buildReport(ctx, results), startDate: '2026-12-01' });
+    const per = periodize(p, { goal: 'muscle_gain', youth: false });
+    expect(per.macro[0]).toMatchObject({ phase: p.phase, status: 'current', startDate: '2026-12-01', weeks: 6 });
+    expect(per.macro.map((m) => m.phase).slice(0, 3)).toEqual([1, 2, 3]);
+    expect(per.totalWeeks).toBeGreaterThanOrEqual(16);
+    expect(per.micro).toHaveLength(6);
+    expect(per.micro.flatMap((w) => w.days)).toHaveLength(40);
+    expect(per.micro.map((w) => w.kind)).toEqual(['intro', 'build', 'overload', 'build', 'overload', 'deload']);
+    expect(per.macro[1].startDate).toBe('2027-01-10');
+    expect(periodize(p, { goal: 'sports_performance', youth: true }).targetPhase).toBe(3);
   });
 
   it('counts substitute pain in phase review without adapting it or counting it as a slot', () => {

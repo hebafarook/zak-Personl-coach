@@ -4,13 +4,14 @@ import { z } from 'zod';
 import {
   adaptAfterSession, adaptTemplateForToday, ageFromDob, AssessmentValidationError, buildContext, buildReport, categoryIntro,
   CATEGORIES, epley1RM, evaluateReadiness, EXERCISES, generateProgram, getExercise, GYM_EQUIPMENT, isMinor, ITEM_BY_ID,
-  mifflinStJeor, recordAnswer, rescheduleMissed, reviewPhase, searchExercises, sessionState, youthGuard,
+  mifflinStJeor, periodize, recordAnswer, rescheduleMissed, reviewPhase, searchExercises, sessionState, youthGuard,
   type AssessmentItem, type AssessmentResult, type CheckIn, type Equipment, type Exercise, type ExerciseLog, type Goals,
   type Profile, type Program, type ProgramType, type SessionLog,
 } from '@zak/engine';
 import { checkPassword, hashPassword, requireAuth, requireRole, signToken, type AuthUser } from './auth';
 import { coach, type CoachContext } from './coach';
 import { one, q, tx } from './db';
+import { photoReader, type PlannedItem } from './vision';
 
 const EQUIPMENT = ['bodyweight', 'dumbbells', 'barbell', 'bands', 'cable', 'machines', 'smith', 'kettlebell', 'stability_ball', 'foam_roller', 'bench', 'pullup_bar', 'box', 'treadmill', 'bike', 'elliptical', 'rower', 'cones', 'soccer_ball'] as const;
 const MUSCLES = ['neck', 'chest', 'upper_back', 'lats', 'shoulders', 'biceps', 'triceps', 'forearms', 'core', 'obliques', 'lower_back', 'glutes', 'hip_flexors', 'adductors', 'abductors', 'quads', 'hamstrings', 'calves', 'tibialis', 'full_body', 'cardio'] as const;
@@ -160,7 +161,8 @@ async function todayPayload(userId: string, date: string) {
 export function createApp() {
   const app = express();
   app.use(cors());
-  app.use(express.json({ limit: '1mb' }));
+  const smallJson = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (req.path.endsWith('/photo') ? next() : smallJson(req, res, next)));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
 
@@ -302,7 +304,11 @@ export function createApp() {
   app.get('/program', wrap(async (req, res) => {
     const pv = await activeProgram(uid(req));
     if (!pv) throw new HttpError(404, 'no_program');
-    res.json(pv);
+    const { data: profile, goals } = await loadProfile(uid(req));
+    const r = await one<{ report: { generatedAt: string; startingPhase: number; fitnessLevel: unknown; phaseReasons: string[]; improvementAreas: string[]; derived: unknown[] } }>(
+      'SELECT report FROM assessment_reports WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1', [uid(req)]);
+    const baseline = r ? { date: r.report.generatedAt, startingPhase: r.report.startingPhase, fitnessLevel: r.report.fitnessLevel, reasons: r.report.phaseReasons, improvementAreas: r.report.improvementAreas, derived: r.report.derived } : null;
+    res.json({ ...pv, periodization: periodize(pv.program, { goal: goals?.primary ?? 'general_health', youth: isMinor(profile) }), baseline });
   }));
   app.get('/program/versions', wrap(async (req, res) => {
     res.json(await q('SELECT version, reason, is_active, created_at FROM program_versions WHERE user_id=$1 ORDER BY version DESC', [uid(req)]));
@@ -380,6 +386,22 @@ export function createApp() {
   }));
 
   // Upsert a set. After confirmation, edits are corrections and are audited.
+  const PhotoSchema = z.object({ imageBase64: z.string().min(16).max(11_000_000), mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']) });
+  app.post('/workouts/:id/photo', express.json({ limit: '12mb' }), wrap(async (req, res) => {
+    const w = await ownWorkout(req);
+    const b = PhotoSchema.parse(req.body);
+    const image = Buffer.from(b.imageBase64.replace(/^data:[^,]+,/, ''), 'base64');
+    if (!image.length || image.length > 8 * 1024 * 1024) throw new HttpError(413, 'photo_too_large');
+    const plan: PlannedItem[] = w.plan.sections.flatMap((s: any) => s.items.map((i: any) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, timed: i.timed, loadKg: i.loadKg })));
+    const reading = await photoReader.read(image, b.mimeType, plan);
+    const row = await one<{ id: string; created_at: string }>('INSERT INTO workout_photos(user_id, workout_id, mime_type, image, provider, extracted) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at',
+      [uid(req), w.id, b.mimeType, image, reading.provider, reading]);
+    res.status(201).json({ photoId: row!.id, createdAt: row!.created_at, ...reading });
+  }));
+  app.get('/workouts/:id/photos', wrap(async (req, res) => {
+    const w = await ownWorkout(req);
+    res.json(await q('SELECT id, mime_type, provider, extracted, created_at FROM workout_photos WHERE workout_id=$1 ORDER BY created_at DESC', [w.id]));
+  }));
   app.put('/workouts/:id/sets', wrap(async (req, res) => {
     const w = await ownWorkout(req);
     const s = SetSchema.parse(req.body);
