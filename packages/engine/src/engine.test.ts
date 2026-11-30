@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adaptTemplateForToday,
   adaptAfterSession, applicableItems, buildContext, buildReport, evaluateExercise, evaluateReadiness, generateProgram,
   getExercise, ITEM_BY_ID, navyBodyFat, recordAnswer, rescheduleMissed, reviewPhase, rockportVo2, sessionState, EXERCISES,
   type AssessmentResult, type Goals, type Profile,
@@ -85,6 +86,10 @@ describe('assessment engine', () => {
     const ids = applicableItems(ctx, results).map((i) => i.id);
     expect(ids).not.toContain('H_pushup');
     expect(ids).not.toContain('I_rockport');
+    expect(ids).not.toContain('I_talk_test');
+    const p = generateProgram({ profile: adult, goals, programType: 'general_fitness', report: buildReport(ctx, results), startDate: '2026-12-01' });
+    expect(p.templates.every((t) => !t.sections.some((s) => s.key === 'resistance' || s.key === 'plyometric'))).toBe(true);
+    expect(p.templates.some((t) => t.key.startsWith('conditioning'))).toBe(false);
     const cleared = buildContext(adult, 'general_fitness', results, goals, true);
     expect(applicableItems(cleared, results).map((i) => i.id)).toContain('H_pushup');
   });
@@ -92,7 +97,11 @@ describe('assessment engine', () => {
   it('gives youth a sports pathway without body-fat estimation and requires supervision for impact tests', () => {
     const results: Record<string, AssessmentResult> = {};
     const ctx = buildContext(youth, 'youth_soccer', results, goals);
-    const ids = applicableItems(ctx, results).map((i) => i.id);
+    const unsupervised = applicableItems(ctx, results).map((i) => i.id);
+    expect(unsupervised).not.toContain('J_sprints');
+    expect(unsupervised).not.toContain('E_landing');
+    results.J_supervision = recordAnswer(ctx, ITEM_BY_ID.J_supervision, 'answered', { value: true });
+    const ids = applicableItems(buildContext(youth, 'youth_soccer', results, goals), results).map((i) => i.id);
     expect(ids).toContain('J_sprints');
     expect(ids).toContain('J_soccer_skills');
     expect(ids).not.toContain('C_body_fat_measured');
@@ -139,6 +148,22 @@ describe('programming', () => {
     expect(all.some((e) => e.stresses.includes('knee'))).toBe(false);
     expect(p.templates[0].sections.map((s) => s.key)).toEqual(expect.arrayContaining(['warmup', 'foam_roll', 'activation', 'core', 'cooldown']));
     expect(p.phase).toBe(1);
+    const warm = p.templates[0].sections.find((s) => s.key === 'warmup')!.items[0];
+    expect(warm.timed && warm.reps).toBe(300);
+  });
+
+  it('adapts today without duplicates and strips resistance on recovery days', () => {
+    const { results, ctx } = answerAll(adult, 'general_fitness');
+    const p = generateProgram({ profile: adult, goals, programType: 'general_fitness', report: buildReport(ctx, results), startDate: '2026-12-01' });
+    const eq = [...adult.equipment, 'bodyweight'] as typeof adult.equipment;
+    for (const t of p.templates) {
+      const a = adaptTemplateForToday(t, { multiplier: 1, avoidAreas: ['ankle', 'knee', 'lower_back', 'shoulder'], equipment: eq, phase: p.phase });
+      const ids = a.template.sections.flatMap((s) => s.items.map((i) => i.exerciseId));
+      expect(new Set(ids).size).toBe(ids.length);
+      const r = adaptTemplateForToday(t, { multiplier: 0.5, avoidAreas: [], equipment: eq, phase: p.phase, recoveryOnly: true });
+      expect(r.template.sections.map((s) => s.key)).not.toEqual(expect.arrayContaining(['resistance']));
+      expect(r.template.sections.every((s) => !['resistance', 'plyometric', 'speed_agility', 'cardio', 'core'].includes(s.key))).toBe(true);
+    }
   });
 
   it('respects home equipment', () => {

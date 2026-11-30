@@ -115,6 +115,24 @@ describe('ZAK API end-to-end', () => {
     expect(p.body.milestones.length).toBe(5);
   });
 
+  it('persists replacements and blocks resuming a workout after a severe-pain check-in', async () => {
+    const prog = (await request(app).get('/program').set(auth())).body.program;
+    const day = prog.schedule.filter((d: any) => d.type === 'workout')[2];
+    await request(app).post('/checkins').set(auth()).send({ date: day.date, sleepHours: 8, energy: 8, soreness: 2, stress: 3, feelsReady: true, pain: { present: false } });
+    const w = await request(app).post('/workouts').set(auth()).send({ date: day.date });
+    const res = w.body.plan.sections.find((s: any) => s.key === 'resistance').items[0];
+    const sub = await request(app).get(`/workouts/${w.body.id}/substitute/${res.exerciseId}`).set(auth());
+    expect(sub.status).toBe(200);
+    await request(app).put(`/workouts/${w.body.id}/exercises/${res.exerciseId}`).set(auth()).send({ status: 'replaced', replacedWith: sub.body.id });
+    const ids = (await request(app).get(`/workouts/${w.body.id}`).set(auth())).body.plan.sections.flatMap((s: any) => s.items.map((i: any) => i.exerciseId));
+    expect(ids).toContain(sub.body.id);
+    expect(ids).not.toContain(res.exerciseId);
+    expect((await request(app).put(`/workouts/${w.body.id}/exercises/${res.exerciseId}`).set(auth()).send({ status: 'replaced', replacedWith: 'nope' })).status).toBe(422);
+    await request(app).post('/checkins').set(auth()).send({ date: day.date, sleepHours: 7, energy: 6, soreness: 3, stress: 3, feelsReady: true, pain: { present: true, areas: ['knee'], severity: 8 } });
+    expect((await request(app).post('/workouts').set(auth()).send({ date: day.date })).status).toBe(409);
+    expect((await request(app).get(`/workouts/${w.body.id}`).set(auth())).status).toBe(409);
+  });
+
   it('routes severe pain to professional evaluation and blocks the workout', async () => {
     const prog = (await request(app).get('/program').set(auth())).body.program;
     const day = prog.schedule.filter((d: any) => d.type === 'workout')[1];
