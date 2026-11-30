@@ -516,7 +516,8 @@ export function createApp() {
     const nextItem = at >= 0 ? items.slice(at + 1).find((i) => !done.has(i.exerciseId)) : undefined;
     const named = (id?: string) => (id && EXERCISES.some((e) => e.id === id) ? { id, name: getExercise(id).name } : undefined);
     const used = items.map((i) => i.exerciseId);
-    const history = (await q('SELECT role, text FROM coach_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6', [uid(req)])).reverse();
+    const channel = `workout:${w.id}`;
+    const history = (await q('SELECT role, text FROM coach_messages WHERE user_id=$1 AND context=$2 ORDER BY id DESC LIMIT 6', [uid(req), channel])).reverse();
     const ctx: GymContext = {
       name: profile.name.split(' ')[0], isYouth: isMinor(profile), history,
       exercisesLeft: at >= 0 ? items.slice(at).filter((i) => !done.has(i.exerciseId) || i === cur).length : 0,
@@ -533,7 +534,7 @@ export function createApp() {
       },
     };
     const reply = await gymCoach.reply(b.text, ctx);
-    await q('INSERT INTO coach_messages(user_id, role, text) VALUES ($1,$2,$3), ($1,$4,$5)', [uid(req), 'user', b.text, 'coach', reply.text]);
+    await q('INSERT INTO coach_messages(user_id, role, text, context) VALUES ($1,$2,$3,$6), ($1,$4,$5,$6)', [uid(req), 'user', b.text, 'coach', reply.text, channel]);
     res.json(reply);
   }));
 
@@ -618,7 +619,7 @@ export function createApp() {
     res.json(reply);
   }));
   app.get('/coach/messages', wrap(async (req, res) => {
-    res.json(await q('SELECT role, text, created_at FROM coach_messages WHERE user_id=$1 ORDER BY id DESC LIMIT 50', [uid(req)]).then((r) => r.reverse()));
+    res.json(await q("SELECT role, text, created_at FROM coach_messages WHERE user_id=$1 AND context='chat' ORDER BY id DESC LIMIT 50", [uid(req)]).then((r) => r.reverse()));
   }));
 
   // ---------- Admin: licensed exercise media ----------

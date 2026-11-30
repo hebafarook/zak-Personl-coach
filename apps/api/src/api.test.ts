@@ -178,6 +178,10 @@ describe('ZAK API end-to-end', () => {
     const flag = await request(app).post(`/workouts/${w.id}/coach`).set(auth()).send({ text: 'I feel dizzy' });
     expect(flag.body.safety).toBe(true);
     expect((await request(app).post('/workouts/00000000-0000-0000-0000-000000000000/coach').set(auth()).send({ text: 'hi' })).status).toBe(404);
+    const contexts = await q<{ context: string }>("SELECT DISTINCT context FROM coach_messages WHERE text='this is hard'");
+    expect(contexts.map((r) => r.context)).toEqual([`workout:${w.id}`]);
+    const chat = (await request(app).get('/coach/messages').set(auth())).body;
+    expect(chat.some((m: any) => m.text === 'this is hard')).toBe(false);
   });
 
   it('persists replacements and blocks resuming a workout after a severe-pain check-in', async () => {
