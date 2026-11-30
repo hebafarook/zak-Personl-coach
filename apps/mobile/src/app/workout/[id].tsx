@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, Pressable, TextInput, View } from 'react-native';
 import { GymCoach, type CoachAction } from '../../components/GymCoach';
-import { Bar, Bullets, Button, Card, Chips, ErrorBox, IconButton, Loading, NumberInput, Pill, Row, Screen, Stepper, T } from '../../components/ui';
+import { Bar, Bullets, Button, Card, Chips, ErrorBox, IconButton, Loading, NumberInput, Pill, Row, Screen, T } from '../../components/ui';
 import { VideoCard } from '../../components/VideoCard';
 import { api, newKey } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -28,6 +28,8 @@ export default function Workout() {
   const [reading, setReading] = useState<any>(null);
   const [review, setReview] = useState<any[] | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, { reps?: string; kg?: string }>>({});
+  const [extra, setExtra] = useState<Record<string, number>>({});
   const [restOverride, setRestOverride] = useState<number | null>(null);
   const [showList, setShowList] = useState(false);
   const [showHow, setShowHow] = useState(false);
@@ -65,22 +67,43 @@ export default function Workout() {
   const logged = w.sets.filter((s: any) => s.exercise_id === p?.exerciseId);
   // Photo reviews can leave gaps (e.g. only set 2 saved), so pick the first unused set number rather than count + 1.
   const usedSets = new Set(logged.map((s: any) => s.set_number));
-  let nextSet = 1;
-  while (usedSets.has(nextSet)) nextSet++;
-  const doneAfter = logged.length + 1;
   // Ratings are kept per exercise so moving between exercises never moves or resets one.
   const technique = (p && techniques[p.exerciseId]) || 'good';
   const setTechnique = (v: string) => setTechniques((m) => ({ ...m, [p.exerciseId]: v }));
   const prev = p ? w.previous[p.exerciseId] : null;
+  const loaded = !!p && !p.timed && (!!p.loadKg || !!e?.equipment?.some((q: string) => q !== 'bodyweight'));
+  const totalRows = p ? Math.max(p.sets + (extra[p.exerciseId] ?? 0), logged.reduce((m: number, s: any) => Math.max(m, s.set_number), 0)) : 0;
+  const rows = Array.from({ length: totalRows }, (_, k) => k + 1);
+  const nextSet = rows.find((n) => !usedSets.has(n));
+  const lastKg = [...logged].sort((a: any, b: any) => b.set_number - a.set_number).find((s: any) => s.load_kg != null)?.load_kg;
+  const dkey = (n: number) => `${p?.exerciseId}:${n}`;
+  const cell = (n: number, f: 'reps' | 'kg') => {
+    const d = drafts[dkey(n)]?.[f];
+    if (d !== undefined) return d;
+    const st = logged.find((x: any) => x.set_number === n);
+    if (f === 'reps') return String(st ? st.seconds ?? st.reps : p.reps);
+    const kg = st ? st.load_kg : lastKg ?? p.loadKg;
+    return kg == null ? '' : String(Number(kg));
+  };
+  const setCell = (n: number, f: 'reps' | 'kg', v: string) => setDrafts((d) => ({ ...d, [dkey(n)]: { ...d[dkey(n)], [f]: v.replace(',', '.') } }));
+  const num = (v: string) => { const x = Number(v.trim()); return v.trim() !== '' && Number.isFinite(x) && x >= 0 ? x : null; };
+  const rowValid = (n: number) => num(cell(n, 'reps')) !== null && (!loaded || cell(n, 'kg').trim() === '' || num(cell(n, 'kg')) !== null);
+  const setBody = (n: number, pain: boolean) => {
+    const r = num(cell(n, 'reps')) ?? 0;
+    return { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : Math.round(r), seconds: p.timed ? Math.round(r) : undefined, loadKg: loaded ? num(cell(n, 'kg')) : null, rpe: entry.rpe, rir: entry.rir, pain };
+  };
+  const merge = (saved: any[]) => setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !saved.some((s) => s.exercise_id === y.exercise_id && s.set_number === y.set_number)), ...saved] }));
 
-  async function logSet() {
+  async function logSet(n: number) {
     setBusy(true); setError(null);
     try {
-      const body = { exerciseId: p.exerciseId, setNumber: nextSet, reps: p.timed ? 0 : entry.reps ?? p.reps, seconds: p.timed ? entry.reps ?? p.reps : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, rir: entry.rir, pain: entry.pain };
-      const s = await api(`/workouts/${id}/sets`, { method: 'PUT', body });
-      setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !(y.exercise_id === s.exercise_id && y.set_number === s.set_number)), s] }));
-      setEntry({ rpe: entry.rpe, pain: false, loadKg: entry.loadKg });
-      if (doneAfter < p.sets) setRest(restOverride ?? p.restSec); else await finishExercise('full');
+      const wasNew = !usedSets.has(n);
+      const s = await api(`/workouts/${id}/sets`, { method: 'PUT', body: setBody(n, entry.pain) });
+      merge([s]);
+      setDrafts((d) => { const x = { ...d }; delete x[dkey(n)]; return x; });
+      const remaining = rows.filter((r) => r !== n && !usedSets.has(r)).length;
+      setEntry({ rpe: entry.rpe, pain: false });
+      if (wasNew) { if (remaining) setRest(restOverride ?? p.restSec); else await finishExercise('full'); }
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
   // keepSaved: leaving an already-finished exercise (technique picker hidden) must not overwrite its saved rating or pain report.
@@ -100,13 +123,8 @@ export default function Workout() {
     setBusy(true); setError(null);
     try {
       const saved: any[] = [];
-      for (let n = 1; n <= p.sets; n++) {
-        if (usedSets.has(n)) continue;
-        // The on-screen value (possibly a one-set coach adjustment) applies to the current set; the rest follow the plan.
-        const v = n === nextSet ? entry.reps ?? p.reps : p.reps;
-        saved.push(await api(`/workouts/${id}/sets`, { method: 'PUT', body: { exerciseId: p.exerciseId, setNumber: n, reps: p.timed ? 0 : v, seconds: p.timed ? v : undefined, loadKg: entry.loadKg ?? p.loadKg ?? null, rpe: entry.rpe, pain: n === nextSet && entry.pain } }));
-      }
-      setW((x: any) => ({ ...x, sets: [...x.sets.filter((y: any) => !saved.some((s) => s.exercise_id === y.exercise_id && s.set_number === y.set_number)), ...saved] }));
+      for (const n of rows) if (!usedSets.has(n)) saved.push(await api(`/workouts/${id}/sets`, { method: 'PUT', body: setBody(n, n === nextSet && entry.pain) }));
+      merge(saved);
       await finishExercise('full');
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
@@ -264,11 +282,8 @@ export default function Workout() {
   const doneExercises = items.filter((i: any) => statusOf(i.exerciseId)).length;
   const fmt = (n: number, timed: boolean) => (timed ? (n >= 120 ? `${Math.round(n / 60)} min` : `${n}s`) : `${n}`);
   const target = `${fmt(p.reps, !!p.timed)}${p.timed ? '' : ` ${t('reps').toLowerCase()}`}${p.loadKg ? ` · ${p.loadKg} kg` : ''}`;
-  const rows = Array.from({ length: Math.max(p.sets, logged.length) }, (_, k) => k + 1);
-  const allSetsDone = doneAfter > p.sets;
-  const entryInvalid = Number.isNaN(entry.reps) || Number.isNaN(entry.loadKg);
+  const allSetsDone = !nextSet;
   const EFFORT = [{ value: '5', label: t('effortEasy') }, { value: '7', label: t('effortGood') }, { value: '9', label: t('effortHard') }, { value: '10', label: t('wlMax') }];
-  const loaded = !p.timed && (!!p.loadKg || !!e?.equipment?.some((q: string) => q !== 'bodyweight'));
   const icon = (st?: string) => (st === 'full' ? { name: 'checkmark-circle' as const, color: c.success } : st === 'partial' ? { name: 'ellipse-outline' as const, color: c.warn } : st === 'skipped' ? { name: 'remove-circle-outline' as const, color: c.muted } : { name: 'ellipse-outline' as const, color: c.border });
 
   return (
@@ -315,23 +330,34 @@ export default function Workout() {
 
       {coachOpen ? <GymCoach workoutId={id} exerciseId={p.exerciseId} onAction={onCoachAction} /> : null}
 
-      <Card style={{ gap: 0, paddingVertical: 8 }}>
+      <Card style={{ gap: 6, padding: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+          <T variant="label" style={{ width: 34, textAlign: 'center' }}>{t('set')}</T>
+          <T variant="label" style={{ flex: 1.3, textAlign: 'center' }}>{t('wlLast')}</T>
+          {loaded ? <T variant="label" style={{ flex: 1, textAlign: 'center' }}>KG</T> : null}
+          <T variant="label" style={{ flex: 1, textAlign: 'center' }}>{p.timed ? t('wlSec') : t('reps')}</T>
+          <View style={{ width: 44 }} />
+        </View>
         {rows.map((n) => {
           const st = logged.find((x: any) => x.set_number === n);
-          const now = !st && n === nextSet && !allSetsDone;
+          const now = n === nextSet;
+          const box = { flex: 1, minWidth: 0, height: 46, borderRadius: 10, textAlign: 'center' as const, fontSize: 18, fontWeight: '700' as const, color: c.text, backgroundColor: st ? 'transparent' : c.surface2, borderWidth: 1, borderColor: now ? c.accent : st ? c.success + '55' : c.border };
           return (
-            <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 10, backgroundColor: now ? c.accent + '1A' : 'transparent' }}>
-              {st ? <Ionicons name="checkmark-circle" size={26} color={c.success} /> : (
-                <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: now ? c.accent : c.border, alignItems: 'center', justifyContent: 'center' }}><T variant="small" color={now ? c.accent : c.muted}>{n}</T></View>
-              )}
-              <T style={{ flex: 1, fontWeight: now ? '700' : '400' }} color={st ? c.text : now ? c.text : c.muted}>
-                {st ? `${fmt(st.seconds ?? st.reps, !!st.seconds)}${st.seconds ? '' : ` ${t('reps').toLowerCase()}`}${st.load_kg ? ` · ${Number(st.load_kg)} kg` : ''}` : target}
-              </T>
-              {st?.pain ? <Ionicons name="warning" size={18} color={c.warn} /> : null}
-              {now ? <T variant="label" color={c.accent}>{t('wlNow')}</T> : null}
+            <View key={n} testID={`set-row-${n}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 4, borderRadius: 12, backgroundColor: st ? c.success + '1F' : 'transparent' }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: now ? c.accent : c.surface2 }}>
+                <T style={{ fontWeight: '700' }} color={now ? c.accentText : c.text}>{n}</T>
+              </View>
+              <T variant="small" style={{ flex: 1.3, textAlign: 'center' }}>{prev ? `${prev.load_kg ? `${Number(prev.load_kg)} × ` : ''}${prev.reps}` : '—'}</T>
+              {loaded ? <TextInput testID={`set-${n}-kg`} accessibilityLabel={`${t('set')} ${n} kg`} value={cell(n, 'kg')} onChangeText={(v) => setCell(n, 'kg', v)} keyboardType="decimal-pad" selectTextOnFocus placeholder="0" placeholderTextColor={c.muted} style={box} /> : null}
+              <TextInput testID={`set-${n}-reps`} accessibilityLabel={`${t('set')} ${n} ${p.timed ? t('seconds') : t('reps')}`} value={cell(n, 'reps')} onChangeText={(v) => setCell(n, 'reps', v)} keyboardType="number-pad" selectTextOnFocus style={box} />
+              <Pressable testID={`set-${n}-check`} accessibilityRole="button" accessibilityLabel={`${t('completeSet')} ${n}`} disabled={busy || !rowValid(n)} onPress={() => logSet(n)}
+                style={{ width: 44, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: st ? c.success : now ? c.accent : c.surface2 }}>
+                <Ionicons name={st?.pain ? 'warning' : 'checkmark'} size={24} color={st || now ? '#fff' : c.muted} />
+              </Pressable>
             </View>
           );
         })}
+        <Button testID="add-set" variant="ghost" icon="add" title={t('wlAddSet')} onPress={() => setExtra((x) => ({ ...x, [p.exerciseId]: (x[p.exerciseId] ?? 0) + 1 }))} />
       </Card>
 
       {rest > 0 ? (
@@ -347,18 +373,13 @@ export default function Workout() {
         <Button testID="log-set" icon="arrow-forward" title={t('next')} onPress={() => finishExercise('full', true)} />
       ) : (
         <Card style={{ gap: 14 }}>
-          <Row style={{ alignItems: 'flex-start' }}>
-            <Stepper testID="set-reps" label={p.timed ? t('seconds') : t('reps')} value={entry.reps ?? p.reps} step={p.timed ? 5 : 1} onChange={(v) => setEntry({ ...entry, reps: v })} />
-            {loaded ? <Stepper testID="set-load" label="kg" value={entry.loadKg ?? p.loadKg ?? 0} step={2.5} onChange={(v) => setEntry({ ...entry, loadKg: v })} /> : null}
-          </Row>
           <Chips label={t('effortQ')} options={EFFORT} value={String([5, 7, 9, 10].reduce((a, b) => (Math.abs(b - entry.rpe) < Math.abs(a - entry.rpe) ? b : a)))} onChange={(v: string) => setEntry({ ...entry, rpe: Number(v) })} />
           <Row style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <Chips multi options={[{ value: 'pain', label: t('painDuring') }]} value={entry.pain ? ['pain'] : []} onChange={(v: string[]) => setEntry({ ...entry, pain: v.includes('pain') })} />
           </Row>
           <Chips label={t('technique')} options={[{ value: 'good', label: t('good') }, { value: 'fair', label: t('fair') }, { value: 'poor', label: t('poor') }]} value={technique} onChange={setTechnique} />
           <ErrorBox error={error} />
-          <Button testID="log-set" icon="checkmark" title={`${t('completeSet')} ${Math.min(doneAfter, p.sets)}/${p.sets}`} onPress={logSet} loading={busy} disabled={entryInvalid} />
-          {p.sets - logged.length > 1 ? <Button testID="done-as-planned" variant="secondary" icon="checkmark-done" title={`${t('doneAsPlanned')} (${p.sets - logged.length} ${t('wlSets')})`} onPress={doneAsPlanned} disabled={busy || entryInvalid} /> : null}
+          {rows.length - logged.length > 1 ? <Button testID="done-as-planned" icon="checkmark-done" title={`${t('doneAsPlanned')} (${rows.length - logged.length} ${t('wlSets')})`} onPress={doneAsPlanned} disabled={busy || rows.some((n) => !usedSets.has(n) && !rowValid(n))} /> : null}
         </Card>
       )}
 

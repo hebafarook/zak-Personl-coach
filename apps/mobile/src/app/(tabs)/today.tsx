@@ -81,7 +81,11 @@ export default function Today() {
                     <Ionicons name={ic.name} size={24} color={ic.color} />
                     <View style={{ flex: 1 }}>
                       <T style={{ fontWeight: '600' }}>{i.name}</T>
-                      <T variant="small">{dose(i)}</T>
+                      <Row style={{ gap: 6, marginTop: 6 }}>
+                        <StatBox n={i.sets} label={t('wlSets')} />
+                        <StatBox n={i.timed ? (i.reps >= 120 ? Math.round(i.reps / 60) : i.reps) : i.reps} label={i.timed ? (i.reps >= 120 ? 'min' : t('wlSec')) : t('reps')} />
+                        {i.loadKg ? <StatBox n={i.loadKg} label={t('wlKg')} /> : null}
+                      </Row>
                     </View>
                     <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={c.muted} />
                   </Pressable>
@@ -106,5 +110,15 @@ export default function Today() {
         <Button variant="secondary" title={t('exerciseLibrary')} onPress={() => router.push('/exercises')} style={{ flex: 1 }} />
       </Row>
     </Screen>
+  );
+}
+
+function StatBox({ n, label }: { n: number; label: string }) {
+  const { c } = useSession();
+  return (
+    <View style={{ minWidth: 58, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, alignItems: 'center' }}>
+      <T style={{ fontWeight: '800', fontSize: 16 }}>{n}</T>
+      <T variant="small" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</T>
+    </View>
   );
 }
