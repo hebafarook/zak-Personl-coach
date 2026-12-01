@@ -17,7 +17,7 @@ export interface Pose {
   roll?: number;
 }
 export interface PropSpec {
-  k: 'dumbbell' | 'kettlebell' | 'barbell' | 'medball' | 'bar' | 'cable' | 'band' | 'seat' | 'bench' | 'box' | 'roller' | 'ball' | 'wall' | 'sled' | 'cones' | 'soccer' | 'treadmill' | 'bike' | 'loop';
+  k: 'dumbbell' | 'kettlebell' | 'barbell' | 'medball' | 'bar' | 'cable' | 'band' | 'seat' | 'bench' | 'box' | 'roller' | 'ball' | 'wall' | 'sled' | 'cones' | 'soccer' | 'treadmill' | 'elliptical' | 'bike' | 'loop';
   at?: JointName; to?: JointName; dx?: number; dy?: number; h?: number; r?: number; one?: boolean;
 }
 export interface Demo { frames: Pose[]; ms: number; props?: PropSpec[]; front?: boolean; pin?: JointName; hang?: boolean; ref?: number }
@@ -137,7 +137,7 @@ const D: Record<string, Demo> = {
   sitStand: { frames: [s(both(40, 150)), s({ torso: 145, ...legs(90, -20), ...both(70, 160) })], ms: 1500, ref: 1, props: [{ k: 'seat' }] },
   legPress: { frames: [s({ torso: 220, tN: 150, sN: 55, tF: 150, sF: 55, ...both(60, 90) }), s({ torso: 220, ...legs(118, 112), ...both(60, 90) })], ms: 1500, pin: 'hip', props: [{ k: 'seat', h: 22 }, { k: 'sled', at: 'ankleN' }] },
   legExt: { frames: [SEATED({ torso: 188, ...both(20, 20) }), SEATED({ torso: 188, sN: 85, sF: 85, fN: 175, fF: 175, ...both(20, 20) })], ms: 1400, pin: 'hip', props: [{ k: 'seat', h: 4 }] },
-  legCurl: { frames: [PRONE, { ...PRONE, sN: 195, sF: 195, fN: 105, fF: 105 }], ms: 1400, pin: 'hip', props: [{ k: 'bench', at: 'sh', to: 'kneeN', h: 4 }] },
+  legCurl: { frames: [SEATED({ torso: 192, sN: 80, sF: 80, fN: 170, fF: 170, ...both(20, 60) }), SEATED({ torso: 192, sN: -20, sF: -20, fN: 70, fF: 70, ...both(20, 60) })], ms: 1400, pin: 'hip', props: [{ k: 'seat', h: 4 }, { k: 'sled', at: 'ankleN' }] },
   rdl: { frames: [s(both(0, 0)), HINGE_BOT], ms: 1600, props: [{ k: 'dumbbell' }] },
   deadlift: { frames: [s({ torso: 128, ...legs(55, -20), ...both(0, 0) }), s(both(0, 0))], ms: 1700, props: [{ k: 'barbell' }] },
   hipThrust: { frames: [{ ...SUP, torso: 240, tN: 120, sN: 10, tF: 120, sF: 10, fN: 90, fF: 90, ...both(100, 100) }, { ...SUP, torso: 270, ...legs(90, 0), fN: 90, fF: 90, ...both(100, 100) }], ms: 1500, props: [{ k: 'bench', at: 'sh', to: 'sh', dx: -18 }, { k: 'barbell', at: 'hip' }] },
@@ -196,7 +196,7 @@ const D: Record<string, Demo> = {
   lateralWalk: { frames: [FRONT({ ...legs(10, -4) }), FRONT({ tN: 22, sN: 4, tF: 10, sF: -4 }), FRONT({ ...legs(10, -4) }), FRONT({ tN: 10, sN: -4, tF: 2, sF: -8 })], ms: 700, front: true, pin: 'hip', props: [{ k: 'loop', at: 'kneeN', to: 'kneeF' }] },
   abduction: { frames: [FRONT({ ...legs(2, 2) }), FRONT({ tN: 35, sN: 35, tF: 2, sF: 2 })], ms: 1300, front: true, pin: 'ankleF', props: [{ k: 'cable', at: 'ankleN', dx: -70, dy: 0 }] },
   adductorMachine: { frames: [FRONT({ ...legs(40, 40) }), FRONT({ ...legs(6, 6) })], ms: 1300, front: true, pin: 'hip', props: [{ k: 'seat', h: 70 }] },
-  cobra: { frames: [s({ aN: [10, 10] }), { ...SQ_BOT, torso: 160, ...legs(60, -25), aN: [-30, 170], aF: [-30, 170] }], ms: 1700, props: [{ k: 'wall', at: 'sh', dx: -26 }, { k: 'ball', at: 'sh', to: 'hip', dx: -14 }] },
+  cobra: { frames: [{ ...PRONE, ...both(88, 88) }, { ...PRONE, torso: -100, head: -112, ...both(100, 100) }], ms: 1700, pin: 'hip' },
   singleLegStand: { frames: [s({ tF: 90, sF: 0, aN: [80, 80], aF: [80, 80] }), s({ torso: 177, tF: 92, sF: 2, aN: [75, 75], aF: [85, 85] })], ms: 1500 },
   singleLegReach: { frames: [s({ ...both(0, 0) }), s({ torso: 100, tN: 10, sN: -8, tF: -82, sF: -82, fF: 0, ...both(0, 0) })], ms: 1800 },
   squatJump: { frames: [SQ_BOT, { ...SQ_TOP, ...both(170, 170), fN: 30, fF: 30, up: 26 }], ms: 650 },
@@ -207,7 +207,8 @@ const D: Record<string, Demo> = {
   decel: { frames: [RUN[0], RUN[2], s({ torso: 145, tN: 60, sN: -25, tF: -15, sF: -50, fF: 60, ...both(60, 90) }), s({ torso: 145, tN: 60, sN: -25, tF: -15, sF: -50, fF: 60, ...both(60, 90) })], ms: 450 },
   dribble: { frames: RUN.map((p) => ({ ...p, torso: 165 })), ms: 380, props: [{ k: 'cones' }, { k: 'soccer', at: 'toeN' }] },
   bike: { frames: [SEATED({ torso: 135, tN: 115, sN: 25, tF: 70, sF: -5, ...both(95, 110) }), SEATED({ torso: 135, tN: 95, sN: 45, tF: 85, sF: -30, ...both(95, 110) }), SEATED({ torso: 135, tN: 70, sN: -5, tF: 115, sF: 25, ...both(95, 110) }), SEATED({ torso: 135, tN: 85, sN: -30, tF: 95, sF: 45, ...both(95, 110) })], ms: 300, pin: 'hip', props: [{ k: 'bike' }] },
-  elliptical: { frames: WALK.map((p) => ({ ...p, ...both(70, 110) })), ms: 520, props: [{ k: 'treadmill' }] },
+  elliptical: { frames: WALK.map((p, i) => ({ ...p, tN: p.tN * 0.6, tF: p.tF * 0.6, aN: [i === 0 ? 40 : i === 2 ? 80 : 60, 110], aF: [i === 0 ? 80 : i === 2 ? 40 : 60, 110] })), ms: 560, pin: 'hip', props: [{ k: 'elliptical' }] },
+  walkingLunge: { frames: [s(both(0, 0)), LUNGE_BOT, s(both(0, 0)), { ...LUNGE_BOT, tN: -10, sN: -90, fN: 60, tF: 80, sF: 0, fF: 90 }], ms: 1300, pin: 'hip', props: [{ k: 'dumbbell' }] },
   rower: { frames: [SEATED({ torso: 150, tN: 135, sN: 30, tF: 135, sF: 30, ...both(100, 100) }), SEATED({ torso: 200, ...legs(95, 95), ...both(-30, 100) })], ms: 1100, pin: 'ankleN', props: [{ k: 'seat', h: 8 }, { k: 'cable', at: 'toeN', dx: 12, dy: -18 }] },
   sprint: { frames: RUN.map((p) => ({ ...p, torso: 160 })), ms: 260, props: [{ k: 'cones' }] },
   shuttle: { frames: [RUN[0], RUN[2], s({ torso: 135, tN: 65, sN: -30, tF: -20, sF: -55, fF: 60, aN: [-20, 40], aF: [40, 30] }), RUN[2]], ms: 380, props: [{ k: 'cones' }] },
@@ -226,7 +227,7 @@ const BY_ID: Record<string, keyof typeof D> = {
   plyo_squat_jump_stabilize: 'squatJumpHold', plyo_squat_jump: 'squatJump', plyo_med_ball_chest_pass: 'chestPass',
   res_bodyweight_squat: 'squat', res_sit_to_stand: 'sitStand', res_goblet_squat: 'goblet', res_barbell_back_squat: 'backSquat', res_smith_squat: 'backSquat',
   res_leg_press: 'legPress', res_leg_extension: 'legExt', res_leg_curl: 'legCurl', res_romanian_deadlift_db: 'rdl', res_barbell_deadlift: 'deadlift',
-  res_hip_thrust: 'hipThrust', res_reverse_lunge: 'lunge', res_split_squat_supported: 'split', res_db_walking_lunge: 'lunge',
+  res_hip_thrust: 'hipThrust', res_reverse_lunge: 'lunge', res_split_squat_supported: 'split', res_db_walking_lunge: 'walkingLunge',
   res_cable_hip_abduction: 'abduction', res_adductor_machine: 'adductorMachine', res_copenhagen_short: 'copenhagen', res_calf_raise: 'calfRaise',
   res_pushup: 'pushup', res_incline_pushup: 'inclinePush', res_db_bench_press: 'dbBench', res_barbell_bench: 'bench', res_chest_press_machine: 'chestPress',
   res_seated_cable_row: 'cableRow', res_band_row: 'bandRow', res_db_row: 'dbRow', res_lat_pulldown: 'pulldown', res_band_pulldown: 'bandPulldown', res_pullup: 'pullup',
@@ -258,7 +259,7 @@ function propShapes(sp: PropSpec, f: Frame, back: boolean): Shape[] {
   const { j, ref } = f;
   const at = (k: JointName, from: Joints = j): Pt => from[k];
   const out: Shape[] = [];
-  const bg = ['seat', 'bench', 'box', 'wall', 'treadmill', 'bike', 'cones', 'roller', 'ball', 'sled', 'bar'].includes(sp.k);
+  const bg = ['seat', 'bench', 'box', 'wall', 'treadmill', 'elliptical', 'bike', 'cones', 'roller', 'ball', 'sled', 'bar'].includes(sp.k);
   if (bg !== back) return out;
   switch (sp.k) {
     case 'dumbbell': {
@@ -295,6 +296,7 @@ function propShapes(sp: PropSpec, f: Frame, back: boolean): Shape[] {
     case 'sled': { const p = j.ankleN; out.push({ t: 'line', a: [p[0] - 10, p[1] - 12], b: [p[0] + 12, p[1] + 10], tone: 'prop', w: 4 }); break; }
     case 'cones': for (const x of [-60, 0, 60]) out.push({ t: 'line', a: [x - 5, 0], b: [x, -12], tone: 'weight', w: 2 }, { t: 'line', a: [x, -12], b: [x + 5, 0], tone: 'weight', w: 2 }); break;
     case 'soccer': out.push({ t: 'circle', c: [j.toeN[0] + 10, -6], r: 6, tone: 'weight' }); break;
+    case 'elliptical': out.push({ t: 'rect', x: -45, y: -6, w: 90, h: 6, tone: 'prop' }, { t: 'line', a: [42, -6], b: [52, -70], tone: 'prop', w: 3 }, { t: 'line', a: [52, -70], b: j.wristN, tone: 'prop', w: 2.5 }, { t: 'line', a: [52, -70], b: j.wristF, tone: 'prop', w: 2 }); break;
     case 'treadmill': out.push({ t: 'rect', x: -70, y: -5, w: 140, h: 5, tone: 'prop' }, { t: 'line', a: [60, -5], b: [70, -95], tone: 'prop', w: 3 }); break;
     case 'bike': {
       const h = ref.hip, w = ref.wristN;
