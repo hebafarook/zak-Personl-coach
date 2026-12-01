@@ -9,8 +9,8 @@ import { T } from './ui';
 type DemoExercise = { id: string; name: string; category?: string; primary?: string[]; secondary?: string[] };
 
 const NEUTRAL = { dark: { near: '#8C96A6', far: '#4B5462' }, light: { near: '#7A8494', far: '#BAC2CD' } };
-const WORK = '#FF4D4D';
-const STAB = '#F5B83D';
+export const WORK = '#FF4D4D';
+export const STAB = '#F5B83D';
 
 /** Original animated demonstration drawn in-app, with working muscles and stabilizers highlighted. */
 export function ExerciseDemo({ exercise, height = 180 }: { exercise: DemoExercise; height?: number }) {

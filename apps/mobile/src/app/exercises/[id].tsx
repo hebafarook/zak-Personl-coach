@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Bullets, Button, Card, ErrorBox, Loading, Pill, Row, Screen, T } from '../../components/ui';
+import { STAB, WORK } from '../../components/ExerciseDemo';
 import { VideoCard } from '../../components/VideoCard';
 import { useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
@@ -14,7 +15,7 @@ export default function ExerciseDetail() {
     <Screen>
       <T variant="h1" accessibilityRole="header">{e.name}</T>
       <VideoCard exercise={e} height={180} />
-      <Row style={{ flexWrap: 'wrap' }}>{e.primary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} />)}{e.secondary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} color={c.muted} />)}</Row>
+      <Row style={{ flexWrap: 'wrap' }}>{e.primary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} color={WORK} />)}{e.secondary.map((m: string) => <Pill key={m} text={m.replace('_', ' ')} color={STAB} />)}</Row>
       <Card><T variant="label">{t('equipmentNeeded')}</T><T>{e.equipment.join(', ').replace(/_/g, ' ')}</T></Card>
       <Card><T variant="label">{t('instructions')}</T><Bullets items={e.technique} /><T variant="label">{t('breathing')}</T><T>{e.breathing}</T></Card>
       <Card><T variant="label">{t('mistakes')}</T><Bullets items={e.mistakes} /><T variant="label" color={c.warn}>{t('safetyTitle')}</T><T>{e.safety}</T></Card>
