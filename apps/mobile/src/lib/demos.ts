@@ -170,7 +170,7 @@ const D: Record<string, Demo> = {
   tibRaise: { frames: [s({ torso: 172, ...legs(14, 14), ...both(0, 0) }), s({ torso: 172, ...legs(14, 14), fN: 130, fF: 130, ...both(0, 0) })], ms: 1100, props: [{ k: 'wall', at: 'sh', dx: -6 }] },
   plank: { frames: [PLANK, { ...PLANK, torso: 101 }], ms: 1600, pin: 'toeN' },
   sidePlank: { frames: [{ ...SIDE_PLANK, torso: 104, ...legs(-76, -76) }, SIDE_PLANK], ms: 1500, front: true, pin: 'toeN' },
-  copenhagen: { frames: [{ ...SIDE_PLANK, torso: 104, ...legs(-76, -76) }, SIDE_PLANK], ms: 1500, front: true, pin: 'toeN', props: [{ k: 'box', at: 'ankleF', h: 0 }] },
+  copenhagen: { frames: [{ ...SIDE_PLANK, torso: 100, tF: -80, sF: -80, tN: -50, sN: 15 }, { ...SIDE_PLANK, torso: 112, tF: -68, sF: -68, tN: -50, sN: 15 }], ms: 1500, front: true, pin: 'kneeF', props: [{ k: 'bench', at: 'kneeF', to: 'ankleF', h: 30 }] },
   deadBug: { frames: [{ ...SUP, tN: 180, sN: 90, tF: 180, sF: 90, ...both(180, 180) }, { ...SUP, tN: 100, sN: 100, tF: 180, sF: 90, aN: [180, 180], aF: [-95, -95] }, { ...SUP, tN: 180, sN: 90, tF: 180, sF: 90, ...both(180, 180) }, { ...SUP, tN: 180, sN: 90, tF: 100, sF: 100, aN: [-95, -95], aF: [180, 180] }], ms: 1100 },
   birdDog: { frames: [QUAD, { ...QUAD, aN: [95, 95], tF: -90, sF: -90 }, QUAD, { ...QUAD, aF: [95, 95], tN: -90, sN: -90 }], ms: 1200, pin: 'kneeN' },
   catCow: { frames: [{ ...QUAD, torso: 84, head: 40 }, { ...QUAD, torso: 96, head: 135 }], ms: 1800, pin: 'kneeN' },
