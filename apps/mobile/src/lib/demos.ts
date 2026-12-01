@@ -249,9 +249,9 @@ export const DEMO_IDS = Object.keys(BY_ID);
 export const DEMOS = D;
 
 // ---- Drawing primitives (shared by the app component and tooling) --------------------------
-export type Tone = 'near' | 'far' | 'body' | 'prop' | 'floor' | 'weight';
+export type Tone = 'near' | 'far' | 'body' | 'prop' | 'floor' | 'weight' | 'work' | 'stab';
 export type Shape =
-  | { t: 'line'; a: Pt; b: Pt; tone: Tone; w: number; dash?: boolean }
+  | { t: 'line'; a: Pt; b: Pt; tone: Tone; w: number; dash?: boolean; o?: number }
   | { t: 'circle'; c: Pt; r: number; tone: Tone; fill?: boolean }
   | { t: 'rect'; x: number; y: number; w: number; h: number; tone: Tone };
 
@@ -307,21 +307,83 @@ function propShapes(sp: PropSpec, f: Frame, back: boolean): Shape[] {
   return out;
 }
 
-export function shapesAt(d: Demo, ms: number): Shape[] {
+export interface MuscleRoles { primary: readonly string[]; secondary: readonly string[] }
+
+type Seg = 'torso' | 'neck' | 'thigh' | 'shin' | 'upper' | 'fore';
+type Side = 'ant' | 'post' | 'mid';
+/** Where each muscle group sits on the figure: segment, part of its length, and front/back side. */
+const MUSCLES: Record<string, [Seg, number, number, Side, number][]> = {
+  neck: [['neck', 0, 0.9, 'mid', 5]],
+  chest: [['torso', 0.62, 0.92, 'ant', 6]],
+  upper_back: [['torso', 0.62, 0.95, 'post', 6]],
+  lats: [['torso', 0.38, 0.82, 'post', 5]],
+  shoulders: [['upper', 0, 0.32, 'mid', 8]],
+  biceps: [['upper', 0.3, 0.9, 'ant', 4]],
+  triceps: [['upper', 0.3, 0.9, 'post', 4]],
+  forearms: [['fore', 0.05, 0.7, 'mid', 4]],
+  core: [['torso', 0.12, 0.58, 'ant', 6]],
+  obliques: [['torso', 0.15, 0.55, 'mid', 6]],
+  lower_back: [['torso', 0.05, 0.42, 'post', 5]],
+  glutes: [['thigh', 0, 0.3, 'post', 8]],
+  hip_flexors: [['thigh', 0, 0.28, 'ant', 5]],
+  adductors: [['thigh', 0.1, 0.75, 'mid', 4]],
+  abductors: [['thigh', 0, 0.4, 'mid', 6]],
+  quads: [['thigh', 0.18, 0.88, 'ant', 5]],
+  hamstrings: [['thigh', 0.25, 0.9, 'post', 5]],
+  calves: [['shin', 0.08, 0.6, 'post', 5]],
+  tibialis: [['shin', 0.1, 0.75, 'ant', 4]]
+};
+const ALL_MAJOR = ['shoulders', 'chest', 'upper_back', 'core', 'glutes', 'quads', 'hamstrings', 'calves'];
+
+function muscleShapes(j: Joints, front: boolean, roles: MuscleRoles): { near: Shape[]; far: Shape[]; body: Shape[] } {
+  const out = { near: [] as Shape[], far: [] as Shape[], body: [] as Shape[] };
+  const expand = (ms: readonly string[]) => ms.flatMap((m) => (m === 'full_body' ? ALL_MAJOR : m === 'cardio' ? [] : [m]));
+  const role = new Map<string, Tone>();
+  for (const m of expand(roles.secondary)) role.set(m, 'stab');
+  for (const m of expand(roles.primary)) role.set(m, 'work');
+  const segs = (seg: Seg): { a: Pt; b: Pt; side: 'near' | 'far' | 'body'; torso?: boolean }[] =>
+    seg === 'torso' ? [{ a: j.hip, b: j.sh, side: 'body', torso: true }]
+      : seg === 'neck' ? [{ a: j.sh, b: mix(j.sh, j.hd, 0.5), side: 'body', torso: true }]
+        : seg === 'thigh' ? [{ a: j.hipN, b: j.kneeN, side: 'near' }, { a: j.hipF, b: j.kneeF, side: 'far' }]
+          : seg === 'shin' ? [{ a: j.kneeN, b: j.ankleN, side: 'near' }, { a: j.kneeF, b: j.ankleF, side: 'far' }]
+            : seg === 'upper' ? [{ a: j.shN, b: j.elbowN, side: 'near' }, { a: j.shF, b: j.elbowF, side: 'far' }]
+              : [{ a: j.elbowN, b: j.wristN, side: 'near' }, { a: j.elbowF, b: j.wristF, side: 'far' }];
+  for (const [m, tone] of role) {
+    for (const [seg, t0, t1, side, w] of MUSCLES[m] ?? []) {
+      for (const g of segs(seg)) {
+        const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], len = Math.hypot(dx, dy) || 1;
+        // Anterior normal: limbs hang from their joint, the torso rises from the hip, so they rotate opposite ways.
+        let nx = dy / len, ny = -dx / len;
+        if (g.torso) { nx = -nx; ny = -ny; }
+        const k = front || side === 'mid' ? 0 : side === 'ant' ? 3 : -3;
+        const a: Pt = [g.a[0] + dx * t0 + nx * k, g.a[1] + dy * t0 + ny * k];
+        const b: Pt = [g.a[0] + dx * t1 + nx * k, g.a[1] + dy * t1 + ny * k];
+        out[g.side].push({ t: 'line', a, b, tone, w: w * 1.3, o: g.side === 'far' ? 0.55 : 1 });
+      }
+    }
+  }
+  return out;
+}
+
+export function shapesAt(d: Demo, ms: number, roles?: MuscleRoles): Shape[] {
   const f = frameAt(d, ms);
   const { j } = f;
   const out: Shape[] = [];
   if (!d.hang) out.push({ t: 'line', a: [-500, 0], b: [500, 0], tone: 'floor', w: 1.5 });
   for (const p of d.props ?? []) out.push(...propShapes(p, f, true));
   const limb = (pts: Pt[], tone: Tone, w: number) => { for (let i = 0; i < pts.length - 1; i++) out.push({ t: 'line', a: pts[i], b: pts[i + 1], tone, w }); };
+  const mus = roles ? muscleShapes(j, !!d.front, roles) : { near: [], far: [], body: [] };
   limb([j.hipF, j.kneeF, j.ankleF, j.toeF], 'far', 6);
   limb([j.shF, j.elbowF, j.wristF], 'far', 5);
+  out.push(...mus.far);
   if (d.front) { limb([j.hipF, j.hipN], 'body', 7); limb([j.shF, j.shN], 'body', 7); }
   limb([j.hip, j.sh], 'body', 9);
   limb([j.sh, mix(j.sh, j.hd, 0.45)], 'body', 5);
+  out.push(...mus.body);
   out.push({ t: 'circle', c: j.hd, r: L.head, tone: 'body', fill: true });
   limb([j.hipN, j.kneeN, j.ankleN, j.toeN], 'near', 6.5);
   limb([j.shN, j.elbowN, j.wristN], 'near', 5.5);
+  out.push(...mus.near);
   for (const p of d.props ?? []) out.push(...propShapes(p, f, false));
   return out;
 }

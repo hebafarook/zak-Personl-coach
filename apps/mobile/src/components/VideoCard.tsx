@@ -6,7 +6,7 @@ import { ExerciseDemo } from './ExerciseDemo';
 import { T } from './ui';
 
 /** In-app animated demo, plus a link to a licensed video when one has been uploaded. */
-export function VideoCard({ exercise, height = 160, caption }: { exercise: HasVideo & { id: string; category?: string }; height?: number; caption?: string }) {
+export function VideoCard({ exercise, height = 160, caption }: { exercise: HasVideo & { id: string; category?: string; primary?: string[]; secondary?: string[] }; height?: number; caption?: string }) {
   const { t, c } = useSession();
   return (
     <>

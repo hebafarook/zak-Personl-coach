@@ -6,10 +6,17 @@ import { boundsOf, demoFor, shapesAt, type Tone } from '../lib/demos';
 import { useSession } from '../lib/session';
 import { T } from './ui';
 
-/** Original animated demonstration drawn in-app for any exercise in the library. */
-export function ExerciseDemo({ exercise, height = 180 }: { exercise: { id: string; name: string; category?: string }; height?: number }) {
-  const { t, c } = useSession();
+type DemoExercise = { id: string; name: string; category?: string; primary?: string[]; secondary?: string[] };
+
+const NEUTRAL = { dark: { near: '#8C96A6', far: '#4B5462' }, light: { near: '#7A8494', far: '#BAC2CD' } };
+const WORK = '#FF4D4D';
+const STAB = '#F5B83D';
+
+/** Original animated demonstration drawn in-app, with working muscles and stabilizers highlighted. */
+export function ExerciseDemo({ exercise, height = 180 }: { exercise: DemoExercise; height?: number }) {
+  const { t, c, scheme } = useSession();
   const demo = useMemo(() => demoFor(exercise), [exercise]);
+  const roles = useMemo(() => ({ primary: exercise.primary ?? [], secondary: exercise.secondary ?? [] }), [exercise]);
   const [x0, y0, x1, y1] = useMemo(() => boundsOf(demo), [demo]);
   const [ms, setMs] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -35,17 +42,20 @@ export function ExerciseDemo({ exercise, height = 180 }: { exercise: { id: strin
     return () => cancelAnimationFrame(raf);
   }, [playing, slow, demo]);
 
-  const tone: Record<Tone, string> = { near: c.accent, far: c.muted, body: c.text, prop: c.muted, floor: c.border, weight: c.warn };
+  const n = NEUTRAL[scheme === 'light' ? 'light' : 'dark'];
+  const tone: Record<Tone, string> = { near: n.near, far: n.far, body: n.near, prop: c.muted, floor: c.border, weight: c.accent, work: WORK, stab: STAB };
+  const names = (ms: string[]) => ms.filter((m) => m !== 'cardio').map((m) => m.replace(/_/g, ' ')).join(', ');
+  const label = [`${t('demoLabel')}: ${exercise.name}`, roles.primary.length ? `${t('demoWorking')}: ${names(roles.primary)}` : '', roles.secondary.length ? `${t('demoStabilizer')}: ${names(roles.secondary)}` : ''].filter(Boolean).join('. ');
   const pad = 14;
   const vb = `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`;
 
   return (
     <View style={{ borderRadius: 16, backgroundColor: c.surface2, overflow: 'hidden' }}>
-      <View testID="exercise-demo" accessible accessibilityRole="image" accessibilityLabel={`${t('demoLabel')}: ${exercise.name}`} style={{ height, padding: 8 }}>
+      <View testID="exercise-demo" accessible accessibilityRole="image" accessibilityLabel={label} style={{ height, padding: 8 }}>
         <Svg width="100%" height="100%" viewBox={vb} preserveAspectRatio="xMidYMid meet">
-          {shapesAt(demo, ms).map((s, i) =>
+          {shapesAt(demo, ms, roles).map((s, i) =>
             s.t === 'line' ? (
-              <Line key={i} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke={tone[s.tone]} strokeWidth={s.w} strokeLinecap="round" strokeDasharray={s.dash ? '3 3' : undefined} />
+              <Line key={i} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke={tone[s.tone]} strokeOpacity={s.o ?? 1} strokeWidth={s.w} strokeLinecap="round" strokeDasharray={s.dash ? '3 3' : undefined} />
             ) : s.t === 'circle' ? (
               <Circle key={i} cx={s.c[0]} cy={s.c[1]} r={s.r} fill={s.fill ? tone[s.tone] : 'none'} stroke={s.fill ? undefined : tone[s.tone]} strokeWidth={s.fill ? 0 : 2} />
             ) : (
@@ -63,7 +73,14 @@ export function ExerciseDemo({ exercise, height = 180 }: { exercise: { id: strin
           style={{ paddingHorizontal: 10, height: 30, borderRadius: 15, borderWidth: 1, borderColor: slow ? c.accent : c.border, alignItems: 'center', justifyContent: 'center' }}>
           <T variant="small" color={slow ? c.accent : c.muted}>{t('demoSlow')}</T>
         </Pressable>
-        <T variant="small" color={c.muted} style={{ flex: 1 }} numberOfLines={1}>{t('demoOriginal')}</T>
+        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 10, rowGap: 2 }}>
+          {([[WORK, t('demoWorking')], [STAB, t('demoStabilizer')], [n.near, t('demoInactive')]] as const).map(([col, txt]) => (
+            <View key={txt} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: col }} />
+              <T variant="small" color={c.muted}>{txt}</T>
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );
