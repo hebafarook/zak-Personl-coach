@@ -157,7 +157,7 @@ const D: Record<string, Demo> = {
   bandRow: { frames: [s({ ...legs(10, -10), ...both(90, 90) }), s({ ...legs(10, -10), ...both(-40, 90) })], ms: 1400, ref: 0, props: [{ k: 'band', at: 'wristN', dx: 40, dy: 0 }] },
   dbRow: { frames: [s({ torso: 100, tN: 10, sN: -5, tF: -10, sF: -10, aN: [0, 0], aF: [12, 12] }), s({ torso: 100, tN: 10, sN: -5, tF: -10, sF: -10, aN: [-80, 0], aF: [12, 12] })], ms: 1400, props: [{ k: 'dumbbell', one: true }, { k: 'box', at: 'wristF', h: 32 }] },
   facePull: { frames: [s({ ...legs(8, -8), ...both(100, 100) }), s({ ...legs(8, -8), ...both(-90, 150) })], ms: 1400, props: [{ k: 'cable', at: 'wristN', dx: 40, dy: -5 }] },
-  pullApart: { frames: [s(both(90, 90)), s(both(-70, -70))], ms: 1300, front: false, props: [{ k: 'loop', at: 'wristN', to: 'wristF' }] },
+  pullApart: { frames: [FRONT({ aN: [-30, 160], aF: [-30, 160] }), FRONT({ aN: [90, 90], aF: [90, 90] })], ms: 1300, front: true, props: [{ k: 'loop', at: 'wristN', to: 'wristF' }] },
   pulldown: { frames: [SEATED({ ...both(172, 172) }), SEATED({ torso: 175, ...both(-15, 165) })], ms: 1500, pin: 'hip', props: [{ k: 'seat', h: 4 }, { k: 'cable', at: 'wristN', dx: 0, dy: -25 }] },
   bandPulldown: { frames: [KNEEL({ tN: 0, sN: -90, fN: -80, ...both(165, 165) }), KNEEL({ tN: 0, sN: -90, fN: -80, ...both(-15, 165) })], ms: 1500, props: [{ k: 'band', at: 'wristN', dx: 10, dy: -30 }] },
   pullup: { frames: [s({ ...legs(10, -20), ...both(180, 180) }), s({ ...legs(20, -30), ...both(-20, 160) })], ms: 1700, hang: true, props: [{ k: 'bar' }] },
